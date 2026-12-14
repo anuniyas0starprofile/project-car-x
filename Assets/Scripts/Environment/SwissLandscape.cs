@@ -42,6 +42,7 @@ namespace Roadster
             Water();
             TreesAndVillage();
             ScenicStops();
+            BuildFuelStops();
         }
 
         float Surface(float x, float z)
@@ -58,7 +59,9 @@ namespace Roadster
             if (road.Road.OnBridge(road.Index) && road.Distance < 13)
                 return Mathf.Lerp(-4.7f, basin, Mathf.InverseLerp(6, 13, road.Distance));
             float bank = road.Elevation - .67f;
-            return Mathf.Lerp(bank, basin, Mathf.SmoothStep(0, 1, Mathf.InverseLerp(8.5f, 31, road.Distance)));
+            FlightFuelStop fuelStop = network.FuelStopFor(road.Road);
+            float shoulder = fuelStop?.PavementEdge(road.Index) ?? AlpineRoute.HalfWidth;
+            return Mathf.Lerp(bank, basin, Mathf.SmoothStep(0, 1, Mathf.InverseLerp(shoulder + 4, 31, road.Distance)));
         }
 
         static float Hill(float x, float z, float cx, float cz, float width, float depth, float height)
@@ -197,18 +200,26 @@ namespace Roadster
             var posts = new StageGeometry();
             var tunnel = new StageGeometry();
             var tunnelLight = new StageGeometry();
+            FlightFuelStop fuelStop = network.FuelStopFor(route);
             for (int i = 0; i < route.SegmentCount; i++)
             {
                 Pose pose = route.GetPose(i);
                 bool junction = network.IsJunction(pose.position, 12);
                 float level = route.IsLoop ? 0 : -.007f;
-                Ribbon(route, asphalt, i, -4.5f, 4.5f, level);
+                float rightEdge = fuelStop?.PavementEdge(i) ?? AlpineRoute.HalfWidth;
+                float nextRightEdge = fuelStop?.PavementEdge(i + 1) ?? AlpineRoute.HalfWidth;
+                bool bayOpening = Mathf.Max(rightEdge, nextRightEdge) > AlpineRoute.HalfWidth;
+                asphalt.Quad(Edge(route, i, -4.5f, level), Edge(route, i + 1, -4.5f, level),
+                    Edge(route, i + 1, nextRightEdge, level), Edge(route, i, rightEdge, level));
                 if (!junction)
                 {
                     Ribbon(route, shoulder, i, -5.1f, -4.5f, level - .02f);
-                    Ribbon(route, shoulder, i, 4.5f, 5.1f, level - .02f);
                     Ribbon(route, white, i, -4.11f, -4.00f, level + .016f);
-                    Ribbon(route, white, i, 4.00f, 4.11f, level + .016f);
+                    if (!bayOpening)
+                    {
+                        Ribbon(route, shoulder, i, 4.5f, 5.1f, level - .02f);
+                        Ribbon(route, white, i, 4.00f, 4.11f, level + .016f);
+                    }
                     if (route.Distance[i] % 9 < 3.8f)
                         Ribbon(route, center, i, -.075f, .075f, level + .017f);
                 }
@@ -220,7 +231,7 @@ namespace Roadster
                 {
                     for (int side = -1; side <= 1; side += 2)
                     {
-                        if (mountainRail && side < 0) continue;
+                        if ((mountainRail && side < 0) || (bayOpening && side > 0)) continue;
                         float lateral = side * 4.77f;
                         Vector3 a = Edge(route, i, lateral, .74f);
                         Vector3 b = Edge(route, i + 1, lateral, .74f);
@@ -240,6 +251,7 @@ namespace Roadster
                 {
                     for (int side = -1; side <= 1; side += 2)
                     {
+                        if (bayOpening && side > 0) continue;
                         Vector3 marker = Edge(route, i, 4.94f * side, .29f);
                         white.Box(marker, new Vector3(.115f, .66f, .17f), pose.rotation);
                         center.Box(marker + Vector3.up * .21f, new Vector3(.13f, .12f, .18f), pose.rotation);
@@ -322,7 +334,7 @@ namespace Roadster
                 bool nearRoad = network.Nearby(new Vector3(x, 0, z), out var hit) && hit.Distance < 9;
                 bool village = x > 124 && x < 150 && z > -31 && z < 24;
                 bool meiringen = x > 243 && x < 286 && z > -98 && z < -55;
-                if (y < -.88f || nearRoad || village || meiringen) continue;
+                if (y < -.88f || nearRoad || village || meiringen || NearFuelStop(x, z)) continue;
                 Vector3 point = new(x, y - .25f, z);
                 float treeHeight = 2.2f + 5.9f * Next();
                 var sector = new Vector2Int(Mathf.FloorToInt(x / groveSize), Mathf.FloorToInt(z / groveSize));
@@ -370,6 +382,7 @@ namespace Roadster
                 float z = i < 10 ? -26 + (chalet % 5) * 11 + Next() * 3
                     : -96 + (chalet % 4) * 10 + Next() * 3;
                 float y = Surface(x, z);
+                if (NearFuelStop(x, z)) continue;
                 if (network.Nearby(new Vector3(x, y, z), out var road) && road.Distance < 9) continue;
                 Vector3 b = new(x, y - .45f, z);
                 float width = 2.3f + Next();
@@ -393,6 +406,44 @@ namespace Roadster
             timbers.Create("Chalet timber", root, Paint("Stained larch", "693F32"));
             roof.Create("Chalet roofs", root, Paint("Terracotta tiles", "783F32"));
             windows.Create("Chalet windows", root, Paint("Window glazing", "336174", .62f));
+        }
+
+        bool NearFuelStop(float x, float z)
+        {
+            foreach (FlightFuelStop stop in network.FuelStops)
+            {
+                Vector3 marker = stop.Marker;
+                float dx = x - marker.x, dz = z - marker.z;
+                if (dx * dx + dz * dz < 14 * 14) return true;
+            }
+            return false;
+        }
+
+        void BuildFuelStops()
+        {
+            Material casePaint = Paint("Flight fuel pump", "293C4B");
+            Material accent = Paint("Flight fuel station coral", "E18D93", .32f);
+            foreach (FlightFuelStop stop in network.FuelStops)
+            {
+                AlpineRoute road = stop.Road;
+                int index = stop.Index;
+                Quaternion direction = Quaternion.Euler(0, stop.RoadPose.rotation.eulerAngles.y, 0);
+                Vector3 pump = Edge(road, index, FlightFuelStop.BayEdge - .55f, 0);
+                var pumpGeometry = new StageGeometry();
+                pumpGeometry.Box(pump + Vector3.up * .59f, new Vector3(.7f, 1.18f, .58f), direction);
+                pumpGeometry.Create("Flight fuel pump", root, casePaint, true);
+
+                var markers = new StageGeometry();
+                markers.Box(pump + Vector3.up * 1.22f, new Vector3(.76f, .16f, .64f), direction);
+                for (int i = index - 2; i < index + 2; i++)
+                {
+                    float edge = stop.PavementEdge(i) - .18f;
+                    if (edge > 8 && stop.PavementEdge(i + 1) > 8)
+                        Ribbon(road, markers, i, edge - .15f, edge, .025f);
+                }
+                markers.Create("Fuel bay paint", root, accent, shadows: false);
+                RouteSign(new Pose(stop.RoadPose.position + road.Shoulder[index] * 5.1f, direction), "FLIGHT FUEL / G", accent);
+            }
         }
 
         void ScenicStops()

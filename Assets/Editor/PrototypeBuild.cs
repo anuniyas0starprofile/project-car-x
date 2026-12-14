@@ -3,6 +3,7 @@ using System.IO;
 using Roadster;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
+using UnityEditor.Callbacks;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 
@@ -14,6 +15,7 @@ namespace RoadsterEditor
         const string SkyPath = "Assets/Settings/AlpineSky.mat";
         const string VehiclePath = "Assets/Art/Vehicles/RoadsterBody.fbx";
         const string WebPath = "Builds/Web";
+        const string AndroidPath = "Builds/Android/RoadsterWorldTour.apk";
 
         [MenuItem("Roadster/Open Swiss Prototype", priority = 1)]
         static void OpenScene()
@@ -85,6 +87,41 @@ namespace RoadsterEditor
             if (report.summary.result != BuildResult.Succeeded)
                 throw new InvalidOperationException($"Web build {report.summary.result} ({report.summary.totalErrors} errors).");
             Debug.Log($"Roadster Web build ready at {report.summary.outputPath}. {report.summary.totalSize:N0} bytes.");
+        }
+
+        [MenuItem("Roadster/Build Android Prototype", priority = 3)]
+        public static void BuildAndroid()
+        {
+            if (!File.Exists(ScenePath)) CreateScene();
+            string outputPath = Environment.GetEnvironmentVariable("ROADSTER_ANDROID_OUTPUT");
+            if (string.IsNullOrWhiteSpace(outputPath)) outputPath = AndroidPath;
+            outputPath = Path.GetFullPath(outputPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(outputPath));
+            EditorUserBuildSettings.buildAppBundle = false;
+            BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = new[] { ScenePath },
+                target = BuildTarget.Android,
+                locationPathName = outputPath,
+                options = BuildOptions.None
+            });
+            if (report.summary.result != BuildResult.Succeeded)
+                throw new InvalidOperationException($"Android build {report.summary.result} ({report.summary.totalErrors} errors).");
+            Debug.Log($"Roadster Android APK ready at {report.summary.outputPath}. {report.summary.totalSize:N0} bytes.");
+        }
+
+        [PostProcessBuild]
+        public static void ConfigureMobileCanvas(BuildTarget target, string outputPath)
+        {
+            if (target != BuildTarget.WebGL || PlayerSettings.WebGL.template != "APPLICATION:Default") return;
+            string path = Path.Combine(outputPath, "index.html");
+            string page = File.ReadAllText(path);
+            const string mobileSetup = "canvas.className = \"unity-mobile\";";
+            if (!page.Contains(mobileSetup))
+                throw new InvalidOperationException("The default Web template's mobile canvas setup has changed.");
+            page = page.Replace(mobileSetup,
+                mobileSetup + "\n        canvas.style.touchAction = 'none';\n        config.devicePixelRatio = 1;");
+            File.WriteAllText(path, page);
         }
     }
 }

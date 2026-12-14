@@ -177,7 +177,7 @@ namespace Roadster
 
         bool CanLaunch(float battery, bool sustained)
         {
-            if (sustained && Fuel <= 0) Show("TANK EMPTY · RESTART TO REFUEL");
+            if (sustained && Fuel <= 0) Show("TANK EMPTY · FIND A FLIGHT FUEL STOP");
             else if (battery <= BatteryReserve) Show("BATTERY TOO LOW FOR TAKEOFF");
             else if (Physics.Raycast(body.position + Vector3.up * .5f, Vector3.up, 3.6f, SceneryLayer,
                          QueryTriggerInteraction.Ignore)) Show("TAKEOFF NEEDS OPEN SKY");
@@ -229,6 +229,8 @@ namespace Roadster
             Charge = 1;
             Fuel = 1;
         }
+
+        public void RefillFuel(float amount) => Fuel = Mathf.MoveTowards(Fuel, 1, amount);
 
         void LateUpdate()
         {

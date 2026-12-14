@@ -12,6 +12,7 @@ namespace Roadster
             public WheelCollider collider;
             public Transform visual;
             public bool steers;
+            public bool handbrake;
         }
 
         [SerializeField] DriveInput input;
@@ -21,6 +22,7 @@ namespace Roadster
         [SerializeField] Vector3 centerOfMass = new(0, .34f, 0);
         [SerializeField] float driveTorque = 535;
         [SerializeField] float brakeTorque = 2350;
+        [SerializeField, Min(0)] float handbrakeTorque = 2950;
         [SerializeField] float maximumSpeedKph = 186;
         [SerializeField] float reverseLimitKph = 32;
         [SerializeField] float steeringDegrees = 33;
@@ -35,10 +37,13 @@ namespace Roadster
         bool brakeActive;
         public float SpeedKph => body ? body.linearVelocity.magnitude * 3.6f : 0;
         public float MotorLoad { get; private set; }
+        public bool HandbrakeEngaged { get; private set; }
+        public bool StoppedOnWheels => groundedWheels >= 2 && SpeedKph < 2.5f && Vector3.Dot(transform.up, Vector3.up) > .6f;
         public float Battery => Mathf.Clamp01(1 - usedKWh / batteryCapacityKWh);
         public bool Reversing => body && Vector3.Dot(transform.forward, body.linearVelocity) < -.65f;
 
         FlightRig flight;
+        int groundedWheels;
 
         public void Configure(DriveInput controls, Wheel[] axles, Renderer[] lamps, Material dim, Material bright, FlightRig flightRig)
         {
@@ -58,13 +63,14 @@ namespace Roadster
 
         void FixedUpdate()
         {
-            int grounded = 0;
+            groundedWheels = 0;
             foreach (Wheel wheel in wheels)
-                if (wheel.collider.isGrounded) grounded++;
+                if (wheel.collider.isGrounded) groundedWheels++;
 
-            if (flight.Step(grounded, Battery, out float flightWatts))
+            if (flight.Step(groundedWheels, Battery, out float flightWatts))
             {
                 MotorLoad = 0;
+                HandbrakeEngaged = false;
                 foreach (Wheel wheel in wheels)
                 {
                     wheel.collider.motorTorque = 0;
@@ -83,7 +89,8 @@ namespace Roadster
             float taper = 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(speedLimit * .25f, speedLimit, Mathf.Abs(signedSpeed)));
             bool changingDirection = Mathf.Abs(signedSpeed) > 1.3f && pedal * signedSpeed < 0;
             bool brakingNow = input.Locked || changingDirection;
-            float torque = brakingNow || Battery <= 0 ? 0 : pedal * driveTorque * taper;
+            HandbrakeEngaged = !input.Locked && input.HandbrakeHeld;
+            float torque = brakingNow || HandbrakeEngaged || Battery <= 0 ? 0 : pedal * driveTorque * taper;
             MotorLoad = Mathf.Abs(torque) / Mathf.Max(1, driveTorque);
             float steeringLimit = Mathf.Lerp(steeringDegrees, highSpeedSteering, Mathf.Clamp01(SpeedKph / 132));
             steering = Mathf.MoveTowards(steering, input.Steering * steeringLimit, steeringResponse * Time.fixedDeltaTime);
@@ -95,12 +102,14 @@ namespace Roadster
                 axle.steerAngle = wheel.steers ? steering : 0;
                 axle.motorTorque = torque;
                 axle.brakeTorque = brakingNow ? brakeTorque : Mathf.Abs(pedal) < .01f ? 38 : 0;
+                if (HandbrakeEngaged && wheel.handbrake)
+                    axle.brakeTorque = Mathf.Max(axle.brakeTorque, handbrakeTorque);
                 powerWatts += Mathf.Abs(torque * axle.rpm) * (2 * Mathf.PI / 60);
             }
-            if (grounded > 0)
-                body.AddForce(-transform.up * body.linearVelocity.sqrMagnitude * downforce / 4 * grounded);
+            if (groundedWheels > 0)
+                body.AddForce(-transform.up * body.linearVelocity.sqrMagnitude * downforce / 4 * groundedWheels);
             ConsumePower(powerWatts / driveEfficiency + 400);
-            SetBrakeLights(brakingNow);
+            SetBrakeLights(brakingNow || HandbrakeEngaged);
         }
 
         void ConsumePower(float watts) =>
@@ -131,6 +140,8 @@ namespace Roadster
             body.angularVelocity = Vector3.zero;
             body.WakeUp();
             steering = 0;
+            groundedWheels = 0;
+            HandbrakeEngaged = false;
         }
 
         public void Recharge()

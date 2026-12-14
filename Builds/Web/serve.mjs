@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const port = Number(process.env.ROADSTER_PORT ?? '8080');
+const host = process.env.ROADSTER_HOST ?? '127.0.0.1';
 const types = {
   '.css': 'text/css; charset=utf-8',
   '.html': 'text/html; charset=utf-8',
@@ -63,5 +64,5 @@ createServer(async (request, response) => {
   } catch {
     response.writeHead(404).end('File not found. Build the Unity Web prototype first.');
   }
-}).listen(port, '127.0.0.1', () => console.log(`Roadster is serving at http://localhost:${port}/`));
+}).listen(port, host, () => console.log(`Roadster is serving at http://${host}:${port}/`));
 

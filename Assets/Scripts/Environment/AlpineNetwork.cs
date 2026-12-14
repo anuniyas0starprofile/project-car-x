@@ -12,6 +12,7 @@ namespace Roadster
         readonly Dictionary<Vector2Int, List<Section>> cells = new();
         readonly List<Section> sections = new();
         public AlpineRoute[] Roads { get; }
+        public FlightFuelStop[] FuelStops { get; }
         public Vector3[] Junctions { get; }
         public float Length { get; }
 
@@ -77,11 +78,24 @@ namespace Roadster
                     new(300, 7, 24), new(252, 9, 69), new(191, 12, 99),
                     new(129, 10, 116), new(91, 8, 110), new(68, 7, 96), Junctions[3])
             };
+            FuelStops = new[]
+            {
+                new FlightFuelStop(Roads[0], 4),
+                new FlightFuelStop(Roads[1], Roads[1].IndexAtDistance(37)),
+                new FlightFuelStop(Roads[2], Roads[2].IndexAtDistance(37))
+            };
             foreach (var road in Roads)
             {
                 Length += road.Length;
                 for (int i = 0; i < road.SegmentCount; i++) AddSection(new Section(road, i));
             }
+        }
+
+        public FlightFuelStop FuelStopFor(AlpineRoute road)
+        {
+            foreach (var stop in FuelStops)
+                if (stop.Road == road) return stop;
+            return null;
         }
 
         AlpineRoute Branch(string name, params Vector3[] anchors)

@@ -55,3 +55,17 @@
 - The settled Brienz camera rendered about 147,000 triangles per frame before the changes and about 78,000 after. The same constrained software-rendered benchmark rose from 1.65 to 2.55 rendered frames per second. These figures characterize the comparison on this host, and frame rates on hardware-accelerated browsers will vary.
 - The optimized Chrome run verified flight, assisted landing on the indexed terrain and roadside recovery. The HUD continued to render at canvas resolution when the 3D view stepped down.
 - After deployment to localhost, a second Chrome run selected Meiringen Valley and reached 64 km/h on the road. The network and runtime checks reported no errors.
+
+## Phase 8 — browser controls and verification
+
+- Added a rear-wheel handbrake, one marked flight fuel bay on each route, and a separate park-and-refuel action. Recovery carries the current fuel level back to the road.
+- Added a mobile HUD with two simultaneous touch joysticks and buttons for jump, flight, altitude, handbrake and recovery. Settings saves the Auto, On or Off joystick preference. The default Web template uses a CSS-pixel-sized canvas on phones to keep control sizes consistent on high-density screens.
+- Desktop Chrome and Edge on Windows passed the Web interaction checks. In Chrome, the handbrake brought the car from 11 km/h to a stop. Both browsers showed falling fuel in flight, rejected refueling in the air, then restored the gauge to full when parked at Brienz.
+- Chrome's mobile emulation tested a 390 × 844 portrait viewport and an 844 × 390 landscape viewport at three times pixel density. A two-finger input steered and accelerated to 39 km/h. After rotation, the flight button took the car to a 5.1 m hover, and the reset button returned it to the road. A second run verified the on-screen handbrake and refueling through the PC's Wi-Fi address.
+- The 11.7 MB Web export is available on localhost. The desktop minimap legend is crowded where the Valley and Fuel labels meet. The expansion prompt is recorded in the [expansion roadmap](ExpansionRoadmap.md). Physical-device and native Android verification remain open.
+
+## Phase 9 — Android prototype and background music
+
+- Added a repeatable Unity build for a locally signed ARM64 APK with application ID `com.roadsterworldtour.game`, minimum Android API 26 and target API 36. Android uses the shared two-joystick controls and sizes their touch targets for high-density screens.
+- Verified the APK signature, installed it on an Android 17 emulator with ARM64 translation, and launched the native game. The touch checks covered two-thumb steering and acceleration, the handbrake, takeoff, recovery, and refueling from 70% back to 100%. The HUD reflowed after rotating from portrait to landscape. Physical Android hardware remains untested.
+- Added “Velvet Orbit” as looping background music. A fresh Android install showed the 60% default in Settings. The music setting is saved independently from the vehicle and ambience volumes and follows the master volume and mute controls. Chrome detected a 170.2-second looping audio source, confirmed silence when muted, and verified that the track continued when starting a drive. The updated Web export is 15.1 MB.

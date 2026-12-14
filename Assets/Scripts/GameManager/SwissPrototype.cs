@@ -15,15 +15,19 @@ namespace Roadster
         int startRoad;
         float nextRoadReadout;
         SessionState audioReturnState;
+        bool refueling;
 
         public RoadVehicle Car => car;
         public FlightRig Flight { get; private set; }
         public TourAudio Audio { get; private set; }
+        public TouchDrive Touch => input.Touch;
         public AlpineNetwork Network => network;
         public string CurrentRoad { get; private set; }
         public string CameraView => chase.ViewName;
         public SessionState State { get; private set; }
+        public FuelService FuelStatus { get; private set; }
         public enum SessionState { Arrival, Driving, Paused, AudioSettings }
+        public enum FuelService { Away, Park, Ready, Refueling, Full }
 
         public void Configure(Shader shader, Material sky, GameObject vehicle)
         {
@@ -52,6 +56,7 @@ namespace Roadster
             CurrentRoad = network.Roads[0].Name;
             car = RoadsterAssembler.Create(transform, bodyModel, surfaceShader, input, StartPose());
             Flight = car.GetComponent<FlightRig>();
+            input.Configure(Flight);
             var cameraObject = new GameObject("Drive camera");
             cameraObject.tag = "MainCamera";
             var camera = cameraObject.AddComponent<Camera>();
@@ -118,12 +123,43 @@ namespace Roadster
                     reference.rotation *= Quaternion.Euler(0, 180, 0);
                 Recover(LanePose(reference));
             }
+            UpdateFuelService();
             if (Time.time >= nextRoadReadout)
             {
                 nextRoadReadout = Time.time + .22f;
                 var closest = network.Closest(car.transform.position);
                 CurrentRoad = closest.Distance <= 24 ? closest.Road.Name : "Swiss Alps";
             }
+        }
+
+        void UpdateFuelService()
+        {
+            FuelStatus = FuelService.Away;
+            if (Flight.Mode == FlightRig.DriveMode.Road)
+            {
+                foreach (FlightFuelStop stop in network.FuelStops)
+                {
+                    if (!stop.Contains(car.transform.position)) continue;
+                    FuelStatus = !car.StoppedOnWheels ? FuelService.Park
+                        : Flight.Fuel >= 1 ? FuelService.Full : FuelService.Ready;
+                    break;
+                }
+            }
+
+            if (FuelStatus != FuelService.Ready)
+            {
+                refueling = false;
+                return;
+            }
+            if (input.RefuelPressed) StartRefueling();
+            if (!refueling) return;
+            Flight.RefillFuel(Time.deltaTime / 2.5f);
+            FuelStatus = Flight.Fuel >= 1 ? FuelService.Full : FuelService.Refueling;
+        }
+
+        public void StartRefueling()
+        {
+            if (State == SessionState.Driving && FuelStatus == FuelService.Ready) refueling = true;
         }
 
         Pose StartPose()
@@ -142,6 +178,8 @@ namespace Roadster
 
         void Recover(Pose pose)
         {
+            refueling = false;
+            FuelStatus = FuelService.Away;
             car.Recover(pose.position, pose.rotation);
             chase.Snap();
         }

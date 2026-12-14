@@ -9,5 +9,6 @@
 *.sln
 .vs/
 /web-build.log
+/build/outputs/logs/
 /Data/Plugins/lib_burst_generated.cpp
 /Data/Plugins/lib_burst_generated.wasm

@@ -11,28 +11,39 @@ namespace Roadster
         static readonly Color Muted = new(.68f, .77f, .81f);
         static readonly Color Amber = new(1f, .76f, .46f);
         static readonly Color Warning = new(1f, .49f, .42f);
+        static readonly Color FuelStopColor = new(1f, .60f, .69f);
         static readonly Color ButtonDark = new(.070f, .145f, .200f, .98f);
         static readonly Color ButtonHover = new(.14f, .27f, .33f, 1);
         static readonly string[] RouteDescriptions = { "Lake road, bridge and tunnel", "Switchbacks and an alpine lookout",
             "Open meadows and a chalet village" };
         static readonly Color[] RoadColors = { new(.50f, .86f, .93f), new(.85f, .70f, .98f), new(.53f, .90f, .64f) };
         SwissPrototype game;
-        GUIStyle title, display, heading, paragraph, small, button, secondaryButton, right, warning, routeTitle;
-        Texture2D routeMap;
+        GUIStyle title, display, heading, paragraph, small, button, secondaryButton, right, warning, routeTitle, touchLabel;
+        Texture2D routeMap, stickDisc;
         float width, height;
+        float scale;
 
         public void Configure(SwissPrototype prototype)
         {
             game = prototype;
             routeMap = BuildMap();
+            stickDisc = BuildStickDisc();
         }
 
-        void OnDestroy() => Destroy(routeMap);
+        void OnDestroy()
+        {
+            Destroy(routeMap);
+            Destroy(stickDisc);
+        }
 
         void OnGUI()
         {
             if (title == null) CreateStyles();
-            float scale = Mathf.Clamp(Mathf.Min(Screen.width / 1060f, Screen.height / 620f), .55f, 1.55f);
+            scale = Mathf.Clamp(Mathf.Min(Screen.width / 1060f, Screen.height / 620f), .55f, 1.55f);
+#if UNITY_ANDROID && !UNITY_EDITOR
+            scale = Mathf.Clamp(scale, .7f * TouchDrive.ControlDensity,
+                Mathf.Max(.7f, Mathf.Min(Screen.safeArea.width / 550f, Screen.safeArea.height / 540f)));
+#endif
             width = Screen.width / scale;
             height = Screen.height / scale;
             Matrix4x4 previous = GUI.matrix;
@@ -66,6 +77,8 @@ namespace Roadster
             secondaryButton.alignment = TextAnchor.MiddleCenter;
             secondaryButton.hover.textColor = White;
             secondaryButton.active.textColor = White;
+            touchLabel = Style(13, FontStyle.Bold, White);
+            touchLabel.alignment = TextAnchor.MiddleCenter;
         }
 
         static GUIStyle Style(int size, FontStyle weight, Color color) => new(GUIStyle.none)
@@ -98,14 +111,27 @@ namespace Roadster
                 if (i == 0) Label("ENTER", x + 361, row, 61, 47, right);
                 if (GUI.Button(card, GUIContent.none, GUIStyle.none)) game.StartRoute(i);
             }
-            if (Action("AUDIO SETTINGS", new Rect(x + 26, y + 402, 176, 33), false)) game.OpenAudioSettings();
+            if (Action("SETTINGS", new Rect(x + 26, y + 402, 176, 33), false)) game.OpenAudioSettings();
             Fill(new Rect(x + 26, y + 448, 410, 1), Rule);
-            Label("WASD  DRIVE    SPACE  JUMP    F  FLIGHT    M  MUTE", x + 26, y + 454, 416, 20, small);
-            Label("C  CAMERA    R  RECOVER    ESC  PAUSE", x + 26, y + 476, 416, 20, small);
+            if (game.Touch.Active)
+            {
+                Label("LEFT STICK  STEER    RIGHT STICK  DRIVE", x + 26, y + 454, 416, 20, small);
+                Label("STOP AT A FLIGHT FUEL BAY TO REFUEL", x + 26, y + 476, 416, 20, small);
+            }
+            else
+            {
+                Label("WASD  DRIVE    SPACE  JUMP    F  FLIGHT    M  MUTE", x + 26, y + 454, 416, 20, small);
+                Label("C  CAMERA    H  HANDBRAKE    R  RECOVER    ESC  PAUSE", x + 26, y + 476, 416, 20, small);
+            }
         }
 
         void Driving(bool interactive = true)
         {
+            if (game.Touch.Active)
+            {
+                MobileDriving(interactive);
+                return;
+            }
             Panel(new Rect(24, 24, 271, 65));
             Label("SWITZERLAND   /   FREE DRIVE", 39, 29, 239, 22, small);
             Label(game.CurrentRoad, 39, 50, 241, 30, heading);
@@ -118,7 +144,7 @@ namespace Roadster
                 FlightRig.DriveMode.Experimental => "EXPERIMENTAL FLIGHT",
                 FlightRig.DriveMode.Landing => "LANDING ASSIST",
                 FlightRig.DriveMode.Unpowered => "FREE FALL",
-                _ => game.Car.Reversing ? "REVERSE" : "ROAD MODE"
+                _ => game.Car.HandbrakeEngaged ? "HANDBRAKE" : game.Car.Reversing ? "REVERSE" : "ROAD MODE"
             };
             Panel(new Rect(24, y, 252, 207));
             Label(mode, 40, y + 9, 220, 22, flight.Mode == FlightRig.DriveMode.Unpowered ? warning : small);
@@ -137,9 +163,9 @@ namespace Roadster
             string[] labels = MapLegend;
             for (int i = 0; i < labels.Length; i++)
             {
-                float left = right + 15 + i * 61;
-                Fill(new Rect(left, mapY + 160, 5, 5), RoadColors[i]);
-                Label(labels[i], left + 9, mapY + 151, 48, 22, small);
+                float left = right + 14 + i * 47;
+                Fill(new Rect(left, mapY + 160, 5, 5), i == 3 ? FuelStopColor : RoadColors[i]);
+                Label(labels[i], left + 8, mapY + 151, 42, 22, small);
             }
             if (interactive && Action($"{game.CameraView}  /  C", new Rect(right + 14, mapY + 179, 182, 27)))
                 game.ChangeCamera();
@@ -149,7 +175,18 @@ namespace Roadster
             bool airborne = flight.Mode != FlightRig.DriveMode.Road;
             bool critical = flight.Mode == FlightRig.DriveMode.Unpowered || flight.Fuel <= .2f;
             string status = flight.Notice ?? (airborne ? $"{flight.HeightAboveGround:F1} M ABOVE SURFACE"
-                : flight.Fuel <= 0 ? "FLIGHT TANK EMPTY · RESTART TO REFUEL" : "SPACE  JUMP     F  FLIGHT");
+                : flight.Fuel <= 0 ? "TANK EMPTY · FIND A FLIGHT FUEL STOP" : "SPACE  JUMP     F  FLIGHT");
+            SwissPrototype.FuelService service = game.FuelStatus;
+            if (!airborne && flight.Notice == null)
+            {
+                status = service switch
+                {
+                    SwissPrototype.FuelService.Park => "FLIGHT FUEL STOP · PARK TO REFUEL",
+                    SwissPrototype.FuelService.Ready => "FLIGHT FUEL STOP",
+                    SwissPrototype.FuelService.Refueling => "REFUELING · KEEP THE CAR STOPPED",
+                    _ => status
+                };
+            }
             const float flightPanelWidth = 386;
             float center = (width - flightPanelWidth) * .5f;
             Panel(new Rect(center, height - 76, flightPanelWidth, 52));
@@ -160,11 +197,117 @@ namespace Roadster
                 FlightRig.DriveMode.Experimental => "Q  ASCEND     E  DESCEND     F  LAND     R  RECOVER",
                 FlightRig.DriveMode.Landing => "W A S D  GUIDE LANDING     F  HOVER     R  RECOVER",
                 FlightRig.DriveMode.Unpowered => "THRUST LOST     R  RECOVER TO ROAD",
-                _ => "W A S D  DRIVE     R  RECOVER"
+                _ => "WASD  DRIVE     H  HANDBRAKE     R  RECOVER"
             };
             if (flight.Mode == FlightRig.DriveMode.Experimental && flight.Fuel <= .2f)
                 controls = "LOW FLIGHT FUEL     F  LAND     R  RECOVER";
             Label(controls, center + 13, height - 50, flightPanelWidth - 26, 21, critical ? warning : small);
+            if (interactive && service == SwissPrototype.FuelService.Ready &&
+                Action("REFUEL  /  G", new Rect(center + flightPanelWidth - 131, height - 72, 118, 23), false))
+                game.StartRefueling();
+        }
+
+        void MobileDriving(bool interactive)
+        {
+            var pad = game.Touch.Controls;
+            Rect safe = Logical(pad.Safe);
+            float x = safe.xMin + 12, y = safe.yMin + 12;
+            float rightEdge = safe.xMax - 12;
+            Panel(new Rect(x, y, 228, 46));
+            Label(game.CurrentRoad, x + 10, y + 3, 210, 40, routeTitle);
+            if (interactive && Action("PAUSE", new Rect(rightEdge - 78, y, 78, 42))) game.Pause();
+            if (interactive && Action("VIEW", new Rect(rightEdge - 162, y, 76, 42), false)) game.ChangeCamera();
+
+            var flight = game.Flight;
+            float dash = y + 54;
+            Panel(new Rect(x, dash, 205, 125));
+            Label($"{Mathf.RoundToInt(game.Car.SpeedKph)} KM/H", x + 10, dash + 5, 182, 36, heading);
+            Label($"BATTERY  {game.Car.Battery:P0}", x + 10, dash + 43, 182, 20, small);
+            Label($"JUMP CHARGE  {flight.Charge:P0}", x + 10, dash + 64, 182, 20, small);
+            GUIStyle fuelStyle = flight.Fuel <= .2f ? warning : small;
+            Label($"FLIGHT FUEL  {Mathf.CeilToInt(flight.Fuel * 100)}%", x + 10, dash + 86, 182, 20, fuelStyle);
+            Fill(new Rect(x + 10, dash + 110, 185, 4), Rule);
+            Fill(new Rect(x + 10, dash + 110, 185 * flight.Fuel, 4), flight.Fuel <= .2f ? Warning : Amber);
+
+            Panel(new Rect(rightEdge - 166, dash, 166, 125));
+            Label("MAP  /  + FUEL", rightEdge - 155, dash + 3, 145, 21, small);
+            Map(new Rect(rightEdge - 154, dash + 30, 141, 82));
+
+            if (!interactive) return;
+            float deck = pad.Top / scale;
+            float statusWidth = Mathf.Min(364, safe.width - 26);
+            float center = safe.center.x - statusWidth * .5f;
+            Panel(new Rect(center, deck - 43, statusWidth, 37));
+            string status = flight.Mode switch
+            {
+                FlightRig.DriveMode.Unpowered => "THRUST LOST · RECOVER TO ROAD",
+                FlightRig.DriveMode.Experimental => flight.Fuel <= .2f ? "LOW FLIGHT FUEL · LAND"
+                    : $"FLIGHT  ·  {flight.HeightAboveGround:F1} M ABOVE SURFACE",
+                FlightRig.DriveMode.Landing => "LANDING ASSIST",
+                FlightRig.DriveMode.Jump => "THRUSTER JUMP",
+                _ => game.FuelStatus switch
+                {
+                    SwissPrototype.FuelService.Refueling => "REFUELING · STAY STOPPED",
+                    SwissPrototype.FuelService.Park => "FUEL STOP · PARK TO REFUEL",
+                    _ => game.Car.HandbrakeEngaged ? "HANDBRAKE" : "ROAD MODE"
+                }
+            };
+            if (game.FuelStatus == SwissPrototype.FuelService.Ready)
+            {
+                if (Action("REFUEL FLIGHT TANK", new Rect(center, deck - 43, statusWidth, 37)))
+                    game.StartRefueling();
+            }
+            else Label(flight.Notice ?? status, center + 10, deck - 41, statusWidth - 20, 33, fuelStyle);
+
+            DrawStick(pad.Steer, new Vector2(game.Touch.Steering, 0), "STEER");
+            DrawStick(pad.Pedal, new Vector2(0, -game.Touch.Pedal), "DRIVE");
+            bool sustained = flight.Mode is FlightRig.DriveMode.Experimental or FlightRig.DriveMode.Landing;
+            TouchButton(pad.TopLeft, sustained ? "UP" : "JUMP", sustained && game.Touch.Elevation > 0);
+            TouchButton(pad.TopRight, flight.Mode == FlightRig.DriveMode.Landing ? "HOVER" : sustained ? "LAND" : "FLIGHT", false);
+            TouchButton(pad.BottomLeft, sustained ? "DOWN" : "BRAKE",
+                sustained ? game.Touch.Elevation < 0 : game.Touch.Handbrake);
+            TouchButton(pad.BottomRight, "RESET", false);
+        }
+
+        Rect Logical(Rect screen) => new(screen.x / scale, screen.y / scale, screen.width / scale, screen.height / scale);
+
+        void TouchButton(Rect screen, string text, bool held)
+        {
+            Rect rect = Logical(screen);
+            Fill(rect, held ? ButtonHover : Ink);
+            Fill(new Rect(rect.x, rect.y, rect.width, 1), held ? Sky : Rule);
+            GUI.Label(rect, text, touchLabel);
+        }
+
+        void DrawStick(Rect screen, Vector2 direction, string label)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            Rect rect = Logical(screen);
+            Color previous = GUI.color;
+            GUI.color = Ink;
+            GUI.DrawTexture(rect, stickDisc);
+            float diameter = rect.width * .43f;
+            Vector2 center = rect.center + direction * (rect.width * .25f);
+            GUI.color = direction.sqrMagnitude > .01f ? Sky : Rule;
+            GUI.DrawTexture(new Rect(center.x - diameter * .5f, center.y - diameter * .5f, diameter, diameter), stickDisc);
+            GUI.color = previous;
+            Label(label, rect.x + 11, rect.y + 6, rect.width - 22, 16, touchLabel);
+        }
+
+        static Texture2D BuildStickDisc()
+        {
+            const int size = 32;
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float distance = new Vector2(x + .5f - size * .5f, y + .5f - size * .5f).magnitude;
+                pixels[y * size + x] = new Color32(255, 255, 255, (byte)(255 * Mathf.Clamp01(size * .5f - distance)));
+            }
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            texture.SetPixels32(pixels);
+            texture.Apply(false, true);
+            return texture;
         }
 
         void Gauge(string name, string reading, float fraction, float y, Color color)
@@ -175,11 +318,17 @@ namespace Roadster
             Fill(new Rect(40, y + 25, 219 * fraction, 4), color);
         }
 
-        static readonly string[] MapLegend = { "LAKE", "PASS", "VALLEY" };
+        static readonly string[] MapLegend = { "LAKE", "PASS", "VALLEY", "FUEL" };
 
         void Map(Rect area)
         {
             if (Event.current.type == EventType.Repaint) GUI.DrawTexture(area, routeMap);
+            foreach (FlightFuelStop stop in game.Network.FuelStops)
+            {
+                Vector2 point = Point(stop.Marker, area);
+                Fill(new Rect(point.x - 3, point.y - 1, 6, 2), FuelStopColor);
+                Fill(new Rect(point.x - 1, point.y - 3, 2, 6), FuelStopColor);
+            }
             Vector2 marker = Point(game.Car.transform.position, area);
             Vector3 forward = Vector3.ProjectOnPlane(game.Car.transform.forward, Vector3.up).normalized;
             Vector2 ahead = Point(game.Car.transform.position + forward * 35, area);
@@ -244,7 +393,7 @@ namespace Roadster
             Label(game.CurrentRoad.ToUpperInvariant(), x + 23, y + 16, 316, 21, small);
             Label("Drive paused", x + 23, y + 43, 316, 34, heading);
             if (Action("RESUME DRIVE", new Rect(x + 23, y + 91, 316, 43))) game.Begin();
-            if (Action("AUDIO SETTINGS", new Rect(x + 23, y + 145, 316, 40), false)) game.OpenAudioSettings();
+            if (Action("SETTINGS", new Rect(x + 23, y + 145, 316, 40), false)) game.OpenAudioSettings();
             if (Action("RESTART ROUTE", new Rect(x + 23, y + 195, 316, 40), false)) game.Restart();
             if (Action("RETURN TO TITLE", new Rect(x + 23, y + 245, 316, 40), false)) game.ReturnToTitle();
         }
@@ -253,15 +402,19 @@ namespace Roadster
         {
             Fill(new Rect(0, 0, width, height), new Color(0, .03f, .06f, .60f));
             float x = (width - 428) * .5f;
-            float y = (height - 376) * .5f;
-            Panel(new Rect(x, y, 428, 376));
-            Label("Audio settings", x + 26, y + 23, 376, 36, heading);
+            float y = (height - 493) * .5f;
+            Panel(new Rect(x, y, 428, 493));
+            Label("Settings", x + 26, y + 23, 376, 36, heading);
             game.Audio.Master = Volume("MASTER VOLUME", game.Audio.Master, x + 26, y + 76);
             game.Audio.Vehicle = Volume("MOTOR AND THRUSTERS", game.Audio.Vehicle, x + 26, y + 143);
             game.Audio.Ambience = Volume("ALPINE AMBIENCE", game.Audio.Ambience, x + 26, y + 210);
-            if (Action(game.Audio.Muted ? "UNMUTE" : "MUTE ALL", new Rect(x + 26, y + 299, 176, 43), false))
+            game.Audio.Music = Volume("BACKGROUND MUSIC", game.Audio.Music, x + 26, y + 277);
+            Label("MOBILE JOYSTICKS", x + 26, y + 349, 229, 38, small);
+            if (Action(game.Touch.Mode.ToString().ToUpperInvariant(), new Rect(x + 269, y + 349, 133, 38), false))
+                game.Touch.SetMode((TouchDrive.Preference)(((int)game.Touch.Mode + 1) % 3));
+            if (Action(game.Audio.Muted ? "UNMUTE" : "MUTE ALL", new Rect(x + 26, y + 418, 176, 43), false))
                 game.Audio.ToggleMute();
-            if (Action("DONE", new Rect(x + 225, y + 299, 177, 43))) game.CloseAudioSettings();
+            if (Action("DONE", new Rect(x + 225, y + 418, 177, 43))) game.CloseAudioSettings();
         }
 
         float Volume(string name, float current, float x, float y)

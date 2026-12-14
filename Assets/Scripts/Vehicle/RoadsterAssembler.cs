@@ -85,7 +85,10 @@ namespace Roadster
                 }
                 spokes.Box(Vector3.zero, new Vector3(.275f, .12f, .12f), Quaternion.identity);
                 spokes.Create("Spokes", wheelArt.transform, alloy);
-                wheels[i] = new RoadVehicle.Wheel { collider = contact, visual = wheelArt.transform, steers = steers };
+                wheels[i] = new RoadVehicle.Wheel
+                {
+                    collider = contact, visual = wheelArt.transform, steers = steers, handbrake = !steers
+                };
             }
             var exhaust = new GameObject("Thruster exhaust").transform;
             exhaust.SetParent(root.transform, false);

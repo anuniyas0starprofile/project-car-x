@@ -6,13 +6,14 @@ namespace Roadster
     {
         const string SettingsKey = "Roadster.Audio.";
         SwissPrototype game;
-        AudioSource motor, exhaust, ambience, ignition;
+        AudioSource motor, exhaust, ambience, ignition, music;
         FlightRig.DriveMode previousMode;
         bool enabledByPlayer;
 
         public float Master { get; set; }
         public float Vehicle { get; set; }
         public float Ambience { get; set; }
+        public float Music { get; set; }
         public bool Muted { get; private set; }
 
         public void Configure(SwissPrototype prototype)
@@ -21,11 +22,16 @@ namespace Roadster
             Master = Mathf.Clamp01(PlayerPrefs.GetFloat(SettingsKey + "Master", .82f));
             Vehicle = Mathf.Clamp01(PlayerPrefs.GetFloat(SettingsKey + "Vehicle", .78f));
             Ambience = Mathf.Clamp01(PlayerPrefs.GetFloat(SettingsKey + "Ambience", .62f));
+            Music = Mathf.Clamp01(PlayerPrefs.GetFloat(SettingsKey + "Music", .60f));
             Muted = PlayerPrefs.GetInt(SettingsKey + "Muted", 0) != 0;
             motor = Source("ElectricMotor", true);
             exhaust = Source("SustainedThruster", true);
             ambience = Source("AlpineAmbience", true);
             ignition = Source("ThrusterIgnition", false);
+            music = Source("VelvetOrbit", true);
+#if !UNITY_WEBGL || UNITY_EDITOR
+            music.Play();
+#endif
         }
 
         AudioSource Source(string clipName, bool loop)
@@ -46,6 +52,7 @@ namespace Roadster
             motor.Play();
             exhaust.Play();
             ambience.Play();
+            if (!music.isPlaying) music.Play();
         }
 
         public void ToggleMute()
@@ -60,15 +67,17 @@ namespace Roadster
             PlayerPrefs.SetFloat(SettingsKey + "Master", Master);
             PlayerPrefs.SetFloat(SettingsKey + "Vehicle", Vehicle);
             PlayerPrefs.SetFloat(SettingsKey + "Ambience", Ambience);
+            PlayerPrefs.SetFloat(SettingsKey + "Music", Music);
             PlayerPrefs.SetInt(SettingsKey + "Muted", Muted ? 1 : 0);
             PlayerPrefs.Save();
         }
 
         void Update()
         {
-            if (!enabledByPlayer) return;
             float blend = 1 - Mathf.Exp(-9 * Time.unscaledDeltaTime);
             float master = Muted ? 0 : Master;
+            Mix(music, Music, master, 1, blend);
+            if (!enabledByPlayer) return;
             bool driving = game.State == SwissPrototype.SessionState.Driving;
             var flight = game.Flight;
             float speed = Mathf.Clamp01(game.Car.SpeedKph / 150);
