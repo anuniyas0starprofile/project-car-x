@@ -1,0 +1,186 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Roadster
+{
+    public sealed class AlpineNetwork
+    {
+        public const float WaterLevel = -1.25f;
+        public const float MinX = -255, MaxX = 357, MinZ = -200, MaxZ = 310;
+        const float CellSize = 24;
+        const float RoadInfluence = 34;
+        readonly Dictionary<Vector2Int, List<Section>> cells = new();
+        readonly List<Section> sections = new();
+        public AlpineRoute[] Roads { get; }
+        public Vector3[] Junctions { get; }
+        public float Length { get; }
+
+        readonly struct Section
+        {
+            public readonly AlpineRoute Road;
+            public readonly int Index;
+            public readonly Vector2 Start, Delta;
+            public readonly float InverseLengthSquared;
+
+            public Section(AlpineRoute road, int index)
+            {
+                Road = road;
+                Index = index;
+                Start = GroundPoint(road.Center[index]);
+                Delta = GroundPoint(road.Center[index + 1]) - Start;
+                InverseLengthSquared = 1 / Delta.sqrMagnitude;
+            }
+        }
+
+        public readonly struct RoadHit
+        {
+            public readonly AlpineRoute Road;
+            public readonly int Index;
+            public readonly float Progress, Distance;
+            public float Elevation => Mathf.Lerp(Road.Center[Index].y, Road.Center[Index + 1].y, Progress);
+            public Pose Pose => Road.GetPose(Index, Progress);
+
+            public RoadHit(AlpineRoute road, int index, float progress, float distance)
+            {
+                Road = road;
+                Index = index;
+                Progress = progress;
+                Distance = distance;
+            }
+        }
+
+        public AlpineNetwork()
+        {
+            var ring = new Vector3[289];
+            for (int i = 0; i < ring.Length; i++)
+            {
+                float t = i * (2 * Mathf.PI / (ring.Length - 1));
+                ring[i] = new Vector3(113 * Mathf.Cos(t) - 15 * Mathf.Sin(t * 3) + 6 * Mathf.Sin(t * 5),
+                    3.2f + 2.4f * Mathf.Sin(t * 2 + .2f) + 1.4f * Mathf.Sin(t + .15f),
+                    90 * Mathf.Sin(t) + 8 * Mathf.Sin(t * 2));
+            }
+            ring[^1] = ring[0];
+            Junctions = new[] { ring[70], ring[100], ring[272], ring[41] };
+            for (int i = 0; i < ring.Length; i++) ring[i] = FlattenJunctions(ring[i]);
+
+            Roads = new[]
+            {
+                new AlpineRoute("Brienz Lakeside", ring, true),
+                Branch("Axalp Pass", Junctions[0],
+                    new(26, 5.3f, 112), new(46, 7.6f, 143), new(79, 10, 162), new(70, 16, 211),
+                    new(26, 23, 251), new(-42, 31, 253), new(-109, 38, 223),
+                    new(-144, 38, 187), new(-132, 32, 157), new(-87, 21, 145),
+                    new(-61, 13, 126), new(-80, 6, 94), Junctions[1]),
+                Branch("Meiringen Valley", Junctions[2],
+                    new(137, 2, -40), new(174, 3, -71), new(218, 4, -109),
+                    new(264, 5, -124), new(306, 6, -90), new(319, 6, -33),
+                    new(300, 7, 24), new(252, 9, 69), new(191, 12, 99),
+                    new(129, 10, 116), new(91, 8, 110), new(68, 7, 96), Junctions[3])
+            };
+            foreach (var road in Roads)
+            {
+                Length += road.Length;
+                for (int i = 0; i < road.SegmentCount; i++) AddSection(new Section(road, i));
+            }
+        }
+
+        AlpineRoute Branch(string name, params Vector3[] anchors)
+        {
+            var points = new List<Vector3> { anchors[0] };
+            for (int i = 0; i < anchors.Length - 1; i++)
+            {
+                Vector3 start = anchors[i], end = anchors[i + 1];
+                Vector3 before = i > 0 ? anchors[i - 1] : 2 * start - end;
+                Vector3 after = i + 2 < anchors.Length ? anchors[i + 2] : 2 * end - start;
+                Vector3 firstTangent = (end - before).normalized * Vector3.Distance(start, end) * .88f;
+                Vector3 lastTangent = (after - start).normalized * Vector3.Distance(start, end) * .88f;
+                int samples = Mathf.CeilToInt(Vector3.Distance(start, end) / 2.4f);
+                for (int step = 1; step <= samples; step++)
+                {
+                    float t = (float)step / samples, tt = t * t, ttt = tt * t;
+                    Vector3 point = (2 * ttt - 3 * tt + 1) * start + (ttt - 2 * tt + t) * firstTangent
+                        + (-2 * ttt + 3 * tt) * end + (ttt - tt) * lastTangent;
+                    points.Add(FlattenJunctions(point));
+                }
+            }
+            return new AlpineRoute(name, points.ToArray());
+        }
+
+        Vector3 FlattenJunctions(Vector3 point)
+        {
+            foreach (var junction in Junctions)
+            {
+                float distance = (GroundPoint(point) - GroundPoint(junction)).magnitude;
+                if (distance >= 24) continue;
+                point.y = Mathf.Lerp(junction.y, point.y, Mathf.SmoothStep(0, 1, Mathf.InverseLerp(10, 24, distance)));
+            }
+            return point;
+        }
+
+        public bool IsJunction(Vector3 point, float radius)
+        {
+            foreach (var junction in Junctions)
+                if ((GroundPoint(point) - GroundPoint(junction)).sqrMagnitude < radius * radius) return true;
+            return false;
+        }
+
+        void AddSection(Section section)
+        {
+            sections.Add(section);
+            Vector2 end = section.Start + section.Delta;
+            Vector2 bounds = Vector2.one * RoadInfluence;
+            Vector2Int min = Cell(Vector2.Min(section.Start, end) - bounds);
+            Vector2Int max = Cell(Vector2.Max(section.Start, end) + bounds);
+            for (int x = min.x; x <= max.x; x++)
+            for (int z = min.y; z <= max.y; z++)
+            {
+                var key = new Vector2Int(x, z);
+                if (!cells.TryGetValue(key, out var entries))
+                    cells.Add(key, entries = new List<Section>());
+                entries.Add(section);
+            }
+        }
+
+        public bool Nearby(Vector3 position, out RoadHit hit)
+        {
+            Vector2 flat = GroundPoint(position);
+            if (cells.TryGetValue(Cell(flat), out var entries))
+            {
+                hit = Nearest(flat, entries);
+                return true;
+            }
+            hit = default;
+            return false;
+        }
+
+        public RoadHit Closest(Vector3 position) =>
+            Nearby(position, out RoadHit nearby) && nearby.Distance < RoadInfluence
+                ? nearby : Nearest(GroundPoint(position), sections);
+
+        static RoadHit Nearest(Vector2 flat, List<Section> entries)
+        {
+            Section best = default;
+            float fraction = 0, distance = float.PositiveInfinity;
+            foreach (Section section in entries)
+            {
+                Vector2 offset = flat - section.Start;
+                float progress = Mathf.Clamp01(Vector2.Dot(offset, section.Delta) * section.InverseLengthSquared);
+                float candidate = (offset - section.Delta * progress).sqrMagnitude;
+                if (candidate >= distance) continue;
+                best = section;
+                fraction = progress;
+                distance = candidate;
+            }
+            return new RoadHit(best.Road, best.Index, fraction, Mathf.Sqrt(distance));
+        }
+
+        public static bool Outside(Vector3 p, float margin = 0) =>
+            p.x < MinX - margin || p.x > MaxX + margin || p.z < MinZ - margin || p.z > MaxZ + margin;
+
+        public static Vector2 MapPosition(Vector3 p) => new(
+            Mathf.InverseLerp(MinX, MaxX, p.x), Mathf.InverseLerp(MaxZ, MinZ, p.z));
+
+        static Vector2 GroundPoint(Vector3 p) => new(p.x, p.z);
+        static Vector2Int Cell(Vector2 p) => new(Mathf.FloorToInt(p.x / CellSize), Mathf.FloorToInt(p.y / CellSize));
+    }
+}

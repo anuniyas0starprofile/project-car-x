@@ -1,0 +1,151 @@
+using UnityEngine;
+
+namespace Roadster
+{
+    public static class RoadsterAssembler
+    {
+        public static RoadVehicle Create(Transform parent, GameObject bodyModel, Shader shader, DriveInput input, Pose spawn)
+        {
+            var root = new GameObject("Roadster prototype") { layer = 2 };
+            root.transform.SetParent(parent, false);
+            root.transform.SetPositionAndRotation(spawn.position, spawn.rotation);
+            var visual = Object.Instantiate(bodyModel, root.transform, false);
+            visual.name = "Blender coachwork";
+            foreach (var part in visual.GetComponentsInChildren<Renderer>())
+            {
+                bool glass = part.name.ToLowerInvariant().Contains("canopy");
+                part.sharedMaterial = glass ? Paint(shader, "Tinted glass", "183B50", .32f, .84f)
+                    : Paint(shader, "Glacier silver", "AEBFC8", .40f, .68f);
+            }
+
+            var physics = root.AddComponent<Rigidbody>();
+            physics.mass = 1275;
+            physics.interpolation = RigidbodyInterpolation.Interpolate;
+            physics.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            physics.linearDamping = .035f;
+            physics.angularDamping = .52f;
+            var shell = root.AddComponent<BoxCollider>();
+            shell.center = new Vector3(0, .63f, 0);
+            shell.size = new Vector3(1.76f, .61f, 3.9f);
+            var roof = root.AddComponent<BoxCollider>();
+            roof.center = new Vector3(0, 1.07f, .01f);
+            roof.size = new Vector3(1.23f, .42f, 1.61f);
+
+            var rubber = Paint(shader, "Tire rubber", "141C23", 0, .27f);
+            var alloy = Paint(shader, "Machined alloy", "78858C", .58f, .53f);
+            var carbon = Paint(shader, "Carbon trim", "202B32", .02f, .43f);
+            var frontLamp = Paint(shader, "LED headlight", "CAEEFF", 0, .4f, new Color(.61f, 1.3f, 2f));
+            var tail = Paint(shader, "Rear markers", "B92036", 0, .52f, new Color(.75f, .014f, .035f));
+            var brake = Paint(shader, "Brake lights", "FFA394", 0, .52f, new Color(2.8f, .11f, .07f));
+
+            var trim = new StageGeometry();
+            trim.Box(new Vector3(0, .29f, 1.93f), new Vector3(1.57f, .10f, .42f), Quaternion.identity);
+            trim.Box(new Vector3(0, .37f, -1.96f), new Vector3(1.66f, .16f, .29f), Quaternion.identity);
+            trim.Create("Front splitter and rear diffuser", root.transform, carbon);
+            var headlights = new StageGeometry();
+            var taillights = new StageGeometry();
+            for (int side = -1; side <= 1; side += 2)
+            {
+                headlights.Box(new Vector3(side * .647f, .622f, 2.079f),
+                    new Vector3(.38f, .071f, .076f), Quaternion.Euler(0, side * 14, side * 8));
+                taillights.Box(new Vector3(side * .45f, .698f, -2.109f),
+                    new Vector3(.82f, .059f, .041f), Quaternion.Euler(0, side * -5, 0));
+            }
+            headlights.Create("Headlights", root.transform, frontLamp);
+            var rear = taillights.Create("Tail and brake lights", root.transform, tail);
+
+            var wheels = new RoadVehicle.Wheel[4];
+            for (int i = 0; i < wheels.Length; i++)
+            {
+                float side = i % 2 == 0 ? -1 : 1;
+                bool steers = i < 2;
+                var attachment = new GameObject(steers ? "Front wheel" : "Rear wheel") { layer = 2 };
+                attachment.transform.SetParent(root.transform, false);
+                attachment.transform.localPosition = new Vector3(side * .9f, .37f, steers ? 1.32f : -1.29f);
+                var contact = attachment.AddComponent<WheelCollider>();
+                contact.radius = .36f;
+                contact.mass = 23;
+                contact.suspensionDistance = .24f;
+                contact.forceAppPointDistance = .17f;
+                contact.wheelDampingRate = .62f;
+                contact.suspensionSpring = new JointSpring { spring = 35500, damper = 4800, targetPosition = .53f };
+                contact.forwardFriction = TireFriction(1.34f);
+                contact.sidewaysFriction = TireFriction(1.52f);
+                if (i == 0) contact.ConfigureVehicleSubsteps(7, 4, 2);
+
+                var wheelArt = new GameObject("Tire and alloy");
+                wheelArt.transform.SetParent(root.transform, false);
+                Tube("Tread", .249f, .36f, .127f, wheelArt.transform, rubber);
+                Tube("Rim", .206f, .251f, .131f, wheelArt.transform, alloy);
+                var spokes = new StageGeometry();
+                for (int spoke = 0; spoke < 10; spoke++)
+                {
+                    var bearing = Quaternion.AngleAxis(spoke * 36, Vector3.right);
+                    spokes.Box(bearing * (Vector3.up * .128f), new Vector3(.263f, .219f, .024f), bearing);
+                }
+                spokes.Box(Vector3.zero, new Vector3(.275f, .12f, .12f), Quaternion.identity);
+                spokes.Create("Spokes", wheelArt.transform, alloy);
+                wheels[i] = new RoadVehicle.Wheel { collider = contact, visual = wheelArt.transform, steers = steers };
+            }
+            var exhaust = new GameObject("Thruster exhaust").transform;
+            exhaust.SetParent(root.transform, false);
+            exhaust.localPosition = Vector3.up * .27f;
+            var plume = new StageGeometry();
+            for (int side = -1; side <= 1; side += 2)
+            {
+                plume.Cone(new Vector3(side * .52f, 0, -.88f), .17f, 1.15f, 8);
+                plume.Cone(new Vector3(side * .52f, 0, .78f), .17f, 1.15f, 8);
+            }
+            exhaust.localRotation = Quaternion.Euler(180, 0, 0);
+            plume.Create("Ion plumes", exhaust, Paint(shader, "Thruster exhaust", "59DDFF", 0, 0,
+                new Color(.1f, 1.45f, 2.8f)), shadows: false);
+            var flight = root.AddComponent<FlightRig>();
+            flight.Configure(input, exhaust);
+            var controller = root.AddComponent<RoadVehicle>();
+            controller.Configure(input, wheels, new[] { rear }, tail, brake, flight);
+            return controller;
+        }
+
+        static WheelFrictionCurve TireFriction(float stiffness) => new()
+        {
+            extremumSlip = .29f,
+            extremumValue = 1,
+            asymptoteSlip = .65f,
+            asymptoteValue = .65f,
+            stiffness = stiffness
+        };
+
+        static Material Paint(Shader shader, string name, string color, float metallic, float smoothness,
+            Color emission = default)
+        {
+            ColorUtility.TryParseHtmlString("#" + color, out Color tint);
+            var material = new Material(shader) { name = name, color = tint };
+            material.SetFloat("_Metallic", metallic);
+            material.SetFloat("_Smoothness", smoothness);
+            if (emission.maxColorComponent > 0)
+            {
+                material.EnableKeyword("_EMISSION");
+                material.SetColor("_EmissionColor", emission);
+            }
+            return material;
+        }
+
+        static void Tube(string name, float inner, float outer, float halfWidth, Transform parent, Material mat)
+        {
+            var mesh = new StageGeometry();
+            const int sides = 28;
+            for (int i = 0; i < sides; i++)
+            {
+                Vector3 a = Quaternion.AngleAxis(360f * i / sides, Vector3.right) * Vector3.up;
+                Vector3 b = Quaternion.AngleAxis(360f * (i + 1) / sides, Vector3.right) * Vector3.up;
+                Vector3 left = Vector3.left * halfWidth;
+                Vector3 right = -left;
+                mesh.Quad(left + a * outer, left + b * outer, right + b * outer, right + a * outer);
+                mesh.Quad(right + a * outer, right + b * outer, right + b * inner, right + a * inner);
+                mesh.Quad(left + b * outer, left + a * outer, left + a * inner, left + b * inner);
+            }
+            mesh.Create(name, parent, mat);
+        }
+    }
+}
+

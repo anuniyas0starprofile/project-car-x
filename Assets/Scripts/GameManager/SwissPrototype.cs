@@ -1,0 +1,171 @@
+using UnityEngine;
+
+namespace Roadster
+{
+    public sealed class SwissPrototype : MonoBehaviour
+    {
+        [SerializeField] Shader surfaceShader;
+        [SerializeField] Material alpineSky;
+        [SerializeField] GameObject bodyModel;
+
+        DriveInput input;
+        ChaseRig chase;
+        RoadVehicle car;
+        AlpineNetwork network;
+        int startRoad;
+        float nextRoadReadout;
+
+        public RoadVehicle Car => car;
+        public FlightRig Flight { get; private set; }
+        public AlpineNetwork Network => network;
+        public string CurrentRoad { get; private set; }
+        public string CameraView => chase.ViewName;
+        public SessionState State { get; private set; }
+        public enum SessionState { Arrival, Driving, Paused }
+
+        public void Configure(Shader shader, Material sky, GameObject vehicle)
+        {
+            surfaceShader = shader;
+            alpineSky = sky;
+            bodyModel = vehicle;
+        }
+
+        void Awake()
+        {
+            Application.targetFrameRate = 60;
+            Time.timeScale = 1;
+            RenderSettings.skybox = alpineSky;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(.64f, .77f, .86f);
+            RenderSettings.ambientEquatorColor = new Color(.55f, .63f, .66f);
+            RenderSettings.ambientGroundColor = new Color(.32f, .39f, .40f);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogDensity = .00165f;
+            RenderSettings.fogColor = new Color(.61f, .76f, .85f);
+
+            network = new AlpineNetwork();
+            new SwissLandscape(network, transform, surfaceShader).Generate();
+            input = gameObject.AddComponent<DriveInput>();
+            CurrentRoad = network.Roads[0].Name;
+            car = RoadsterAssembler.Create(transform, bodyModel, surfaceShader, input, StartPose());
+            Flight = car.GetComponent<FlightRig>();
+            var cameraObject = new GameObject("Drive camera");
+            cameraObject.tag = "MainCamera";
+            var camera = cameraObject.AddComponent<Camera>();
+            camera.nearClipPlane = .15f;
+            camera.farClipPlane = 810;
+            cameraObject.AddComponent<AudioListener>();
+            chase = cameraObject.AddComponent<ChaseRig>();
+            chase.Configure(car);
+            chase.Snap();
+
+            var light = new GameObject("Alpine afternoon").AddComponent<Light>();
+            light.type = LightType.Directional;
+            light.color = new Color(1, .92f, .80f);
+            light.intensity = 1.24f;
+            light.shadows = LightShadows.Soft;
+            light.shadowBias = .12f;
+            light.shadowNormalBias = .3f;
+            light.transform.rotation = Quaternion.Euler(29, -43, 0);
+            RenderSettings.sun = light;
+
+            gameObject.AddComponent<TourHud>().Configure(this);
+            SetState(SessionState.Arrival);
+        }
+
+        void LateUpdate()
+        {
+            if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.P))
+            {
+                if (State == SessionState.Driving) SetState(SessionState.Paused);
+                else if (State == SessionState.Paused) Begin();
+            }
+            if (State != SessionState.Driving)
+            {
+                if (State == SessionState.Arrival)
+                {
+                    if (Input.GetKeyDown(KeyCode.Alpha1)) StartRoute(0);
+                    else if (Input.GetKeyDown(KeyCode.Alpha2)) StartRoute(1);
+                    else if (Input.GetKeyDown(KeyCode.Alpha3)) StartRoute(2);
+                    else if (Input.GetKeyDown(KeyCode.Return)) StartRoute(0);
+                }
+                else if (Input.GetKeyDown(KeyCode.Return)) Begin();
+                return;
+            }
+
+            if (input.CameraPressed) ChangeCamera();
+            Vector3 position = car.transform.position;
+            if (input.ResetPressed || Flight.NeedsRecovery || position.y < AlpineNetwork.WaterLevel - 2 ||
+                AlpineNetwork.Outside(position, 12))
+            {
+                var closest = network.Closest(position);
+                Pose reference = closest.Pose;
+                if (Vector3.Dot(car.transform.forward, reference.rotation * Vector3.forward) < 0)
+                    reference.rotation *= Quaternion.Euler(0, 180, 0);
+                Recover(LanePose(reference));
+            }
+            if (Time.time >= nextRoadReadout)
+            {
+                nextRoadReadout = Time.time + .22f;
+                var closest = network.Closest(car.transform.position);
+                CurrentRoad = closest.Distance <= 24 ? closest.Road.Name : "Swiss Alps";
+            }
+        }
+
+        Pose StartPose()
+        {
+            AlpineRoute road = network.Roads[startRoad];
+            return LanePose(road.GetPose(startRoad == 0 ? 2 : road.IndexAtDistance(29)));
+        }
+
+        static Pose LanePose(Pose pose)
+        {
+            Vector3 forward = pose.rotation * Vector3.forward;
+            Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
+            pose.position += Vector3.up * .19f + right * 2.12f;
+            return pose;
+        }
+
+        void Recover(Pose pose)
+        {
+            car.Recover(pose.position, pose.rotation);
+            chase.Snap();
+        }
+
+        public void ChangeCamera() => chase.Cycle();
+        public void Begin() => SetState(SessionState.Driving);
+        public void Pause() => SetState(SessionState.Paused);
+        public void StartRoute(int index)
+        {
+            startRoad = index;
+            Restart();
+        }
+
+        public void Restart()
+        {
+            Recover(StartPose());
+            CurrentRoad = network.Roads[startRoad].Name;
+            nextRoadReadout = 0;
+            car.Recharge();
+            Begin();
+        }
+        public void ReturnToTitle()
+        {
+            Recover(StartPose());
+            car.Recharge();
+            SetState(SessionState.Arrival);
+        }
+
+        void SetState(SessionState next)
+        {
+            State = next;
+            input.Locked = next != SessionState.Driving;
+            Time.timeScale = next == SessionState.Paused ? 0 : 1;
+        }
+
+        void OnDestroy() => Time.timeScale = 1;
+    }
+}
+
+

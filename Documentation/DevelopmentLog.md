@@ -1,0 +1,40 @@
+# Development log
+
+## 2026-12-14
+
+- Found an empty Git repository and verified Unity 6000.6.11f1, the WebGL, Windows and Android modules, and Blender 5.2.3 LTS. The Unity project uses the installed URP 17.6.0 and targets the desktop browser first.
+- Set the first milestone around one closed Swiss-inspired route and one road-capable EV. The collage informed the silver body, blue-green palette, snowline and alpine road features. The 3D assets and interface use original geometry and artwork.
+- Modelled the coachwork and canopy with Blender and exported them to FBX at meter scale. Unity assembles the wheels, light strips and collision volumes around that model. The source scene is `BlenderSource/Vehicles/Roadster.blend`. To regenerate the Blender source and FBX, run Blender with `--background --factory-startup --python BlenderSource/Vehicles/create_roadster.py` from the project root.
+- Built the Brienz route from a shared centerline used by the road, barriers, bridge, tunnel, spawn and resets, and the HUD map. The mesh generator builds terrain and props at runtime. The surface is stylized and the route layout is fictional.
+- Added a 1,275 kg Rigidbody with four WheelColliders, independent suspension, speed-dependent steering, rear brake lights and an energy estimate. The Inspector exposes tuning on the runtime `Roadster prototype` GameObject. To persist a change, edit the respective default in `RoadVehicle.cs` or `RoadsterAssembler.cs`.
+- Added a title screen, speed and battery HUD, route map, chase and bonnet cameras, and pause controls. Unity's existing axis bindings allow controller steering and pedal input where the OS and browser expose them as those axes.
+- Added a repeatable Web export command and a dependency-free local HTTP server. The first milestone leaves production interiors, audio, thrusters, flight, other regions, the garage and mobile UI for later work.
+
+
+## Build setup issues resolved
+
+- Unity's first launch could not access its licensing and package caches within the workspace sandbox. The approved batch run resolved the installed Editor license.
+- The first manifest named a legacy-input package that this Editor does not provide. Removing that entry let Unity resolve the remaining packages. The project uses Unity's built-in legacy input bindings.
+
+## Verification
+
+- Unity exported the WebAssembly player and its data successfully, and Chrome ran it over the bundled local HTTP server with WebGL 2.
+- In Unity Editor Play Mode, all four wheels settled on the road, the car reached 15.3 km/h during the 1.1-second acceleration check, and braking reduced its speed. The check also covered the bonnet camera, pause and restart.
+- The initial Play Mode harness treated an internal Unity Search indexing exception as a gameplay failure. A rerun scoped the exception check to game code and passed. It used the Editor's managed fallback for Burst compilation to avoid an unrelated background compiler timeout.
+- The first Chrome pass caught a minimap transform error that drew route segments outside the HUD panel. The map now uses a generated texture for the static route and a separately rendered position marker.
+- The corrected 39.4 MB Web export passed the Chrome desktop smoke test. Clicking Start Drive entered the loop. The test reached 25 km/h and verified camera switching, recovery, pause and resume. The route rendered within the minimap panel, and the browser reported no network or runtime errors during the test.
+- Browser verification used Chrome on Windows. Edge, Firefox and Safari remain outside the verified browser coverage for this milestone.
+
+## Phase 4 — jump and experimental flight
+
+- Added a ground-launched thruster jump with airborne steering, pitch and roll stabilization, visible exhaust, a rechargeable jump reserve and battery use.
+- Added fictional experimental flight with takeoff, hover, forward and reverse inputs, steering, ascent, descent and assisted landing. Flight rejects covered takeoffs, and the landing assist asks the driver to move over dry, sufficiently level terrain before descending.
+- Added a flight mode and altitude readout, jump charge and context-sensitive controls to the HUD. Restarting or returning to the title restores both energy supplies.
+- In the first Chrome run, the HUD showed a jump at 2.8 m above the surface with 42% jump charge remaining. In experimental flight the car hovered at 5.1 m, climbed to 13.5 m, descended to 8.0 m, turned away from the road, landed on dry ground and drove again. Chrome reported no request or runtime errors. The first screenshots identified a flight-control hint wider than its HUD background, so the background was widened before the final export.
+- The final 39.4 MB Web export passed the Chrome flight sequence again. The widened hint stayed inside the panel. A separate takeoff verified pausing in mid-air and recovering to Road Mode after resuming. No request or runtime errors were reported.
+
+## Phase 5 — expanded Bernese Alps
+
+- Expanded the 0.65 km lakeside loop to 1.88 km of connected roads. The fictionalized region includes Brienz Lakeside (654 m), Axalp Pass (589 m) and Meiringen Valley (641 m), joined at four signposted junctions.
+- Added an Axalp viewpoint pullout, a valley chalet settlement, broader terrain and a title-screen starting point for each route. The minimap shows the connected roads, current location and heading. Recovery targets the closest point on the road network.
+- In Unity, 1,612 ray probes across both lanes of all three routes hit continuous asphalt. All four branch endpoints meet the lakeside road. The largest measured difference between a lane probe and its expected pavement elevation was 0.147 m.

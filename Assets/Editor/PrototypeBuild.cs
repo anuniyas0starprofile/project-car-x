@@ -1,0 +1,87 @@
+using System;
+using System.IO;
+using Roadster;
+using UnityEditor;
+using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+
+namespace RoadsterEditor
+{
+    public static class PrototypeBuild
+    {
+        public const string ScenePath = "Assets/Scenes/Switzerland/Brienz.unity";
+        const string SkyPath = "Assets/Settings/AlpineSky.mat";
+        const string VehiclePath = "Assets/Art/Vehicles/RoadsterBody.fbx";
+        const string WebPath = "Builds/Web";
+
+        [MenuItem("Roadster/Open Swiss Prototype", priority = 1)]
+        static void OpenScene()
+        {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            if (!File.Exists(ScenePath)) CreateScene();
+            else EditorSceneManager.OpenScene(ScenePath);
+        }
+
+        public static void PrepareBatch()
+        {
+            if (!File.Exists(ScenePath)) CreateScene();
+            ConfigureWeb();
+        }
+
+        static void CreateScene()
+        {
+            Shader lit = Shader.Find("Universal Render Pipeline/Lit");
+            Shader proceduralSky = Shader.Find("Skybox/Procedural");
+            var car = AssetDatabase.LoadAssetAtPath<GameObject>(VehiclePath);
+            if (!lit || !proceduralSky || !car)
+                throw new InvalidOperationException("URP Lit, the procedural sky shader, and the roadster FBX must import before creating the scene.");
+            Material sky = AssetDatabase.LoadAssetAtPath<Material>(SkyPath);
+            if (!sky)
+            {
+                sky = new Material(proceduralSky) { name = "Alpine Sky" };
+                sky.SetFloat("_AtmosphereThickness", .91f);
+                sky.SetFloat("_SunSize", .029f);
+                sky.SetFloat("_Exposure", 1.16f);
+                sky.SetColor("_SkyTint", new Color(.64f, .79f, .9f));
+                sky.SetColor("_GroundColor", new Color(.48f, .60f, .65f));
+                AssetDatabase.CreateAsset(sky, SkyPath);
+            }
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            new GameObject("Brienz Alpine Loop").AddComponent<SwissPrototype>().Configure(lit, sky, car);
+            if (!EditorSceneManager.SaveScene(scene, ScenePath))
+                throw new IOException($"Unable to save {ScenePath}");
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+            AssetDatabase.SaveAssets();
+        }
+
+        static void ConfigureWeb()
+        {
+            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
+            PlayerSettings.WebGL.template = "APPLICATION:Default";
+            PlayerSettings.defaultWebScreenWidth = 1280;
+            PlayerSettings.defaultWebScreenHeight = 720;
+            PlayerSettings.stripEngineCode = true;
+            AssetDatabase.SaveAssets();
+        }
+
+        [MenuItem("Roadster/Build Web Prototype", priority = 2)]
+        public static void BuildWeb()
+        {
+            PrepareBatch();
+            Directory.CreateDirectory(WebPath);
+            var build = new BuildPlayerOptions
+            {
+                scenes = new[] { ScenePath },
+                target = BuildTarget.WebGL,
+                locationPathName = WebPath,
+                options = BuildOptions.None
+            };
+            BuildReport report = BuildPipeline.BuildPlayer(build);
+            if (report.summary.result != BuildResult.Succeeded)
+                throw new InvalidOperationException($"Web build {report.summary.result} ({report.summary.totalErrors} errors).");
+            Debug.Log($"Roadster Web build ready at {report.summary.outputPath}. {report.summary.totalSize:N0} bytes.");
+        }
+    }
+}
+

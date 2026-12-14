@@ -1,0 +1,405 @@
+using System;
+using UnityEngine;
+
+namespace Roadster
+{
+    public sealed class SwissLandscape
+    {
+        readonly AlpineNetwork network;
+        readonly Transform root;
+        readonly Shader shader;
+        readonly System.Random random = new(8119);
+
+        public SwissLandscape(AlpineNetwork network, Transform root, Shader shader)
+        {
+            this.network = network;
+            this.root = root;
+            this.shader = shader;
+        }
+
+        Material Paint(string name, string color, float smooth = .12f)
+        {
+            ColorUtility.TryParseHtmlString("#" + color, out Color tint);
+            var material = new Material(shader) { name = name, color = tint };
+            material.SetFloat("_Smoothness", smooth);
+            return material;
+        }
+
+        public void Generate()
+        {
+            Terrain();
+            Peaks();
+            foreach (var road in network.Roads) Road(road);
+            Water();
+            TreesAndVillage();
+            ScenicStops();
+        }
+
+        float Surface(float x, float z)
+        {
+            float radial = Mathf.Sqrt(x * x / (93 * 93) + z * z / (77 * 77));
+            float noise = Mathf.PerlinNoise(x * .027f + 12, z * .027f + 48);
+            float land = (noise - .42f) * 9
+                + Hill(x, z, -105, 228, 119, 108, 33)
+                + Hill(x, z, 77, 222, 82, 103, 16)
+                + Hill(x, z, 280, 89, 115, 105, 11)
+                + Hill(x, z, -225, -154, 77, 120, 24);
+            float basin = Mathf.SmoothStep(-5.7f, Mathf.Max(-.9f, land), Mathf.InverseLerp(.66f, .99f, radial));
+            if (!network.Nearby(new Vector3(x, 0, z), out var road)) return basin;
+            if (road.Road.OnBridge(road.Index) && road.Distance < 13)
+                return Mathf.Lerp(-4.7f, basin, Mathf.InverseLerp(6, 13, road.Distance));
+            float bank = road.Elevation - .67f;
+            return Mathf.Lerp(bank, basin, Mathf.SmoothStep(0, 1, Mathf.InverseLerp(8.5f, 31, road.Distance)));
+        }
+
+        static float Hill(float x, float z, float cx, float cz, float width, float depth, float height)
+        {
+            float nx = (x - cx) / width, nz = (z - cz) / depth;
+            float falloff = Mathf.Clamp01(1 - nx * nx - nz * nz);
+            return height * falloff * falloff;
+        }
+
+        void Terrain()
+        {
+            const int xCells = 192, zCells = 160, tile = 32;
+            const float step = 4;
+            var grid = new Vector3[xCells + 1, zCells + 1];
+            for (int x = 0; x <= xCells; x++)
+            for (int z = 0; z <= zCells; z++)
+            {
+                float px = AlpineNetwork.MinX - 75 + x * step;
+                float pz = AlpineNetwork.MinZ - 65 + z * step;
+                grid[x, z] = new Vector3(px, Surface(px, pz), pz);
+            }
+            Material[] meadow = { Paint("Meadow shade", "557D51"), Paint("Meadow", "658655"),
+                Paint("Sunny meadow", "769663") };
+            for (int tileX = 0; tileX < xCells; tileX += tile)
+            for (int tileZ = 0; tileZ < zCells; tileZ += tile)
+            {
+                var geometry = new[] { new StageGeometry(), new StageGeometry(), new StageGeometry() };
+                for (int x = tileX; x < tileX + tile; x++)
+                for (int z = tileZ; z < tileZ + tile; z++)
+                {
+                    float noise = Mathf.PerlinNoise(x * .18f + 5, z * .18f + 12);
+                    int shade = noise < .43f ? 0 : noise < .58f ? 1 : 2;
+                    geometry[shade].Quad(grid[x, z], grid[x, z + 1], grid[x + 1, z + 1], grid[x + 1, z]);
+                }
+                for (int i = 0; i < meadow.Length; i++)
+                    geometry[i].Create("Alpine terrain", root, meadow[i], true, false);
+            }
+        }
+
+        void Peaks()
+        {
+            var rock = new StageGeometry();
+            var dark = new StageGeometry();
+            var snow = new StageGeometry();
+            const int sides = 13;
+            float[] radius = { 1f, .66f, .36f, .14f, .009f };
+            float[] height = { 0, .285f, .57f, .79f, 1 };
+            for (int peak = 0; peak < 20; peak++)
+            {
+                float angle = peak * 2 * Mathf.PI / 20;
+                float distance = 402 + 84 * Next();
+                var origin = new Vector3(Mathf.Cos(angle) * distance, -11, Mathf.Sin(angle) * distance);
+                float span = 64 + 76 * Next();
+                float altitude = 92 + 104 * Next();
+                var rings = new Vector3[radius.Length, sides];
+                for (int row = 0; row < radius.Length; row++)
+                for (int column = 0; column < sides; column++)
+                {
+                    float bearing = column * 2 * Mathf.PI / sides + row * .085f;
+                    float r = radius[row] * span * (.68f + .55f * Next());
+                    float y = height[row] * altitude + (Next() - .5f) * altitude * .16f;
+                    rings[row, column] = origin + new Vector3(Mathf.Cos(bearing) * r + row * 3, y,
+                        Mathf.Sin(bearing) * r - row * 2);
+                }
+                for (int row = 0; row < radius.Length - 1; row++)
+                for (int column = 0; column < sides; column++)
+                {
+                    int next = (column + 1) % sides;
+                    bool snowPatch = row >= 3 || (row == 2 && Next() > .38f);
+                    var first = snowPatch ? snow : Next() > .5f ? rock : dark;
+                    var second = row >= 2 && Next() > .25f ? snow : first;
+                    first.Triangle(rings[row, column], rings[row + 1, column], rings[row, next]);
+                    second.Triangle(rings[row, next], rings[row + 1, column], rings[row + 1, next]);
+                }
+            }
+            rock.Create("Granite ridges", root, Paint("Granite", "718790"), shadows: false);
+            dark.Create("Granite scree", root, Paint("Scree", "4E6577"), shadows: false);
+            snow.Create("Permanent snow", root, Paint("Snow", "E8F4FA"), shadows: false);
+        }
+
+        static Vector3 Edge(AlpineRoute route, int i, float lateral, float height) =>
+            route.Center[i] + route.Shoulder[i] * lateral + Vector3.up * height;
+
+        static void Ribbon(AlpineRoute route, StageGeometry mesh, int i, float left, float right, float level)
+        {
+            mesh.Quad(Edge(route, i, left, level), Edge(route, i + 1, left, level),
+                Edge(route, i + 1, right, level), Edge(route, i, right, level));
+        }
+
+        void Road(AlpineRoute route)
+        {
+            var asphalt = new StageGeometry();
+            var shoulder = new StageGeometry();
+            var white = new StageGeometry();
+            var center = new StageGeometry();
+            var rails = new StageGeometry();
+            var posts = new StageGeometry();
+            var tunnel = new StageGeometry();
+            var tunnelLight = new StageGeometry();
+            for (int i = 0; i < route.SegmentCount; i++)
+            {
+                Pose pose = route.GetPose(i);
+                bool junction = network.IsJunction(pose.position, 12);
+                float level = route.IsLoop ? 0 : -.007f;
+                Ribbon(route, asphalt, i, -4.5f, 4.5f, level);
+                if (!junction)
+                {
+                    Ribbon(route, shoulder, i, -5.1f, -4.5f, level - .02f);
+                    Ribbon(route, shoulder, i, 4.5f, 5.1f, level - .02f);
+                    Ribbon(route, white, i, -4.11f, -4.00f, level + .016f);
+                    Ribbon(route, white, i, 4.00f, 4.11f, level + .016f);
+                    if (route.Distance[i] % 9 < 3.8f)
+                        Ribbon(route, center, i, -.075f, .075f, level + .017f);
+                }
+                bool bridge = route.OnBridge(i);
+                bool inTunnel = route.InTunnel(i);
+                bool mountainRail = !route.IsLoop && pose.position.y > 19;
+
+                if (!junction && (bridge || mountainRail || route.IsLoop && i % 67 is >= 38 and < 61))
+                {
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        if (mountainRail && side < 0) continue;
+                        float lateral = side * 4.77f;
+                        Vector3 a = Edge(route, i, lateral, .74f);
+                        Vector3 b = Edge(route, i + 1, lateral, .74f);
+                        rails.Box((a + b) * .5f, new Vector3(.14f, .24f, Vector3.Distance(a, b) + .07f), pose.rotation);
+                        if (i % 2 == 0)
+                            posts.Box(a - Vector3.up * .34f, new Vector3(.15f, .87f, .15f), pose.rotation);
+                        AddBarrier((a + b) * .5f - Vector3.up * .24f, pose.rotation, Vector3.Distance(a, b));
+                    }
+                    if (bridge)
+                    {
+                        Ribbon(route, posts, i, -5.0f, 5.0f, -.42f);
+                        if (i % 4 == 0)
+                            posts.Box(Edge(route, i, 0, -5), new Vector3(2.6f, 9.9f, 1.3f), pose.rotation);
+                    }
+                }
+                else if (!junction && !inTunnel && i % 6 == 0)
+                {
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        Vector3 marker = Edge(route, i, 4.94f * side, .29f);
+                        white.Box(marker, new Vector3(.115f, .66f, .17f), pose.rotation);
+                        center.Box(marker + Vector3.up * .21f, new Vector3(.13f, .12f, .18f), pose.rotation);
+                    }
+                }
+
+                if (!inTunnel) continue;
+                for (int arch = 0; arch < 12; arch++)
+                {
+                    float angle = arch * Mathf.PI / 12;
+                    float end = (arch + 1) * Mathf.PI / 12;
+                    Vector3 a = Edge(route, i, 5.15f * Mathf.Cos(angle), 4.65f * Mathf.Sin(angle));
+                    Vector3 b = Edge(route, i + 1, 5.15f * Mathf.Cos(angle), 4.65f * Mathf.Sin(angle));
+                    Vector3 c = Edge(route, i + 1, 5.15f * Mathf.Cos(end), 4.65f * Mathf.Sin(end));
+                    Vector3 d = Edge(route, i, 5.15f * Mathf.Cos(end), 4.65f * Mathf.Sin(end));
+                    tunnel.Quad(a, b, c, d);
+                    tunnel.Quad(d, c, b, a);
+                }
+                if (i % 3 == 0)
+                    tunnelLight.Box(Edge(route, i, 0, 4.49f), new Vector3(1.3f, .12f, .36f), pose.rotation);
+            }
+            asphalt.Create("Driveable asphalt", root, Paint("Asphalt", "333A43"), true);
+            shoulder.Create("Road shoulders", root, Paint("Shoulder", "7F7F72"), true);
+            white.Create("Edge lines and bollards", root, Paint("Porcelain", "D7E2E4"), shadows: false);
+            center.Create("Lane markings", root, Paint("Painted amber", "F4C66E"), shadows: false);
+            rails.Create("Steel guardrails", root, Paint("Galvanized steel", "819DA2", .32f));
+            posts.Create("Bridge structure and posts", root, Paint("Bridge concrete", "677B80"));
+            if (!route.IsLoop) return;
+            tunnel.Create("Tunnel shell", root, Paint("Slate tunnel lining", "536067"), true);
+            Material lamps = Paint("Warm tunnel lights", "FFC389");
+            lamps.EnableKeyword("_EMISSION");
+            lamps.SetColor("_EmissionColor", new Color(1.6f, .84f, .38f));
+            tunnelLight.Create("Tunnel lights", root, lamps, shadows: false);
+        }
+
+        void AddBarrier(Vector3 position, Quaternion rotation, float depth)
+        {
+            var obj = new GameObject("Guardrail collider");
+            obj.transform.SetParent(root, false);
+            obj.transform.SetPositionAndRotation(position, rotation);
+            obj.AddComponent<BoxCollider>().size = new Vector3(.19f, 1, depth + .18f);
+        }
+
+        void Water()
+        {
+            var lake = new StageGeometry();
+            const int sides = 64;
+            Vector3 origin = Vector3.up * AlpineNetwork.WaterLevel;
+            for (int i = 0; i < sides; i++)
+            {
+                float a = i * 2 * Mathf.PI / sides;
+                float b = (i + 1) * 2 * Mathf.PI / sides;
+                Vector3 first = origin + new Vector3(120 * Mathf.Cos(a), 0, 100 * Mathf.Sin(a));
+                Vector3 second = origin + new Vector3(120 * Mathf.Cos(b), 0, 100 * Mathf.Sin(b));
+                lake.Triangle(origin, second, first);
+            }
+            lake.Create("Lake Brienz", root, Paint("Glacial turquoise", "258999", .85f), shadows: false);
+            var ripples = new StageGeometry();
+            for (int i = 0; i < 256; i++)
+            {
+                float x = (Next() - .5f) * 179;
+                float z = (Next() - .5f) * 137;
+                if (Surface(x, z) > AlpineNetwork.WaterLevel - .08f) continue;
+                Vector3 point = new(x, AlpineNetwork.WaterLevel + .018f, z);
+                float length = .5f + 2.8f * Next();
+                ripples.Triangle(point, point + new Vector3(0, 0, .20f), point + Vector3.right * length);
+            }
+            ripples.Create("Lake ripples", root, Paint("Pale lake ripples", "72BBC0"), shadows: false);
+        }
+
+        void TreesAndVillage()
+        {
+            var trunks = new StageGeometry();
+            var dark = new StageGeometry();
+            var needles = new StageGeometry();
+            for (int i = 0; i < 1950; i++)
+            {
+                float x = Mathf.Lerp(AlpineNetwork.MinX - 18, AlpineNetwork.MaxX + 18, Next());
+                float z = Mathf.Lerp(AlpineNetwork.MinZ - 12, AlpineNetwork.MaxZ + 24, Next());
+                float y = Surface(x, z);
+                bool nearRoad = network.Nearby(new Vector3(x, 0, z), out var hit) && hit.Distance < 9;
+                bool village = x > 124 && x < 150 && z > -31 && z < 24;
+                bool meiringen = x > 243 && x < 286 && z > -98 && z < -55;
+                if (y < -.88f || nearRoad || village || meiringen) continue;
+                Vector3 point = new(x, y - .25f, z);
+                float treeHeight = 2.2f + 5.9f * Next();
+                trunks.Box(point + Vector3.up * treeHeight * .24f, new Vector3(.28f, treeHeight * .49f, .28f),
+                    Quaternion.identity);
+                dark.Cone(point + Vector3.up * treeHeight * .23f, treeHeight * .22f, treeHeight * .57f, 7);
+                needles.Cone(point + Vector3.up * treeHeight * .44f, treeHeight * .166f, treeHeight * .44f, 7);
+                dark.Cone(point + Vector3.up * treeHeight * .62f, treeHeight * .123f, treeHeight * .40f, 7);
+            }
+            trunks.Create("Pine trunks", root, Paint("Pine bark", "51463D"), shadows: false);
+            dark.Create("Pine grove", root, Paint("Pine needles", "224D43"));
+            needles.Create("Sunlit pine branches", root, Paint("Pine tips", "336451"));
+
+            var walls = new StageGeometry();
+            var timbers = new StageGeometry();
+            var roof = new StageGeometry();
+            var windows = new StageGeometry();
+            for (int i = 0; i < 26; i++)
+            {
+                int chalet = i < 10 ? i : i - 10;
+                float x = i < 10 ? 129 + (chalet / 5) * 13 + Next() * 3
+                    : 245 + (chalet / 4) * 10 + Next() * 3;
+                float z = i < 10 ? -26 + (chalet % 5) * 11 + Next() * 3
+                    : -96 + (chalet % 4) * 10 + Next() * 3;
+                float y = Surface(x, z);
+                if (network.Nearby(new Vector3(x, y, z), out var road) && road.Distance < 9) continue;
+                Vector3 b = new(x, y - .45f, z);
+                float width = 2.3f + Next();
+                float length = 2.2f + Next();
+                walls.Box(b + Vector3.up * 1.35f, new Vector3(width * 2, 2.7f, length * 2), Quaternion.identity);
+                timbers.Box(b + Vector3.up * 2.53f, new Vector3(width * 2 + .16f, .35f, length * 2 + .14f), Quaternion.identity);
+                Vector3 eave = b + Vector3.up * 2.7f;
+                Vector3 a = eave + new Vector3(-width - .32f, 0, -length - .34f);
+                Vector3 c = eave + new Vector3(width + .32f, 0, -length - .34f);
+                Vector3 ridge = eave + new Vector3(0, 1.65f, -length - .34f);
+                Vector3 depth = Vector3.forward * (length * 2 + .68f);
+                roof.Quad(a, a + depth, ridge + depth, ridge);
+                roof.Quad(ridge, ridge + depth, c + depth, c);
+                timbers.Triangle(a, ridge, c);
+                timbers.Triangle(c + depth, ridge + depth, a + depth);
+                for (int pane = -1; pane <= 1; pane++)
+                    windows.Box(b + new Vector3(-width, 1.65f, pane * .99f), new Vector3(.07f, .65f, .54f),
+                        Quaternion.identity);
+            }
+            walls.Create("Chalet walls", root, Paint("Warm plaster", "D8C6A9"), true);
+            timbers.Create("Chalet timber", root, Paint("Stained larch", "693F32"));
+            roof.Create("Chalet roofs", root, Paint("Terracotta tiles", "783F32"));
+            windows.Create("Chalet windows", root, Paint("Window glazing", "336174", .62f));
+        }
+
+        void ScenicStops()
+        {
+            Material blue = Paint("Route sign blue", "245D8B");
+            Material stone = Paint("Viewpoint stone", "7B8588");
+            Material gravel = Paint("Viewpoint gravel", "A29479");
+            var lakeside = network.Roads[0];
+            for (int i = 1; i < network.Roads.Length; i++)
+            {
+                var road = network.Roads[i];
+                RouteSign(road.GetPose(road.IndexAtDistance(18)), road.Name, blue);
+                Pose end = road.GetPose(road.IndexAtDistance(road.Length - 19));
+                end.rotation *= Quaternion.Euler(0, 180, 0);
+                RouteSign(end, road.Name, blue);
+                for (int junction = (i - 1) * 2; junction < i * 2; junction++)
+                {
+                    var position = network.Junctions[junction];
+                    int closest = 0;
+                    for (int sample = 1; sample < lakeside.SegmentCount; sample++)
+                        if ((lakeside.Center[sample] - position).sqrMagnitude <
+                            (lakeside.Center[closest] - position).sqrMagnitude) closest = sample;
+                    var approach = lakeside.GetPose(Mathf.Max(0, closest - 5));
+                    Vector3 branchDirection = (junction % 2 == 0 ? road.Center[6] : road.Center[^7]) - position;
+                    bool turnsRight = Vector3.Dot(approach.rotation * Vector3.right, branchDirection) > 0;
+                    RouteSign(approach, turnsRight ? road.Name + "  >" : "<  " + road.Name, blue);
+                }
+            }
+
+            var pass = network.Roads[1];
+            int lookout = 0;
+            for (int i = 1; i < pass.SegmentCount; i++)
+                if (pass.Center[i].y > pass.Center[lookout].y) lookout = i;
+            Pose view = pass.GetPose(lookout);
+            Quaternion level = Quaternion.Euler(0, view.rotation.eulerAngles.y, 0);
+            Vector3 right = level * Vector3.right;
+            Vector3 forward = level * Vector3.forward;
+            Vector3 platform = view.position - right * 7.25f;
+            var deck = new StageGeometry();
+            deck.Box(platform - Vector3.up * .27f, new Vector3(6.8f, .48f, 14), level);
+            deck.Create("Axalp viewpoint pullout", root, gravel, true);
+            var wall = new StageGeometry();
+            wall.Box(platform - right * 3.18f + Vector3.up * .39f, new Vector3(.42f, .81f, 14), level);
+            wall.Box(platform - right * 3.1f - Vector3.up * 1.15f, new Vector3(.58f, 2.3f, 14), level);
+            wall.Create("Axalp viewpoint wall", root, stone, true);
+            RouteSign(new Pose(view.position - forward * 12 - right * 11.6f, level), "Axalp Viewpoint", blue);
+        }
+
+        void RouteSign(Pose pose, string label, Material blue)
+        {
+            // Signs face drivers coming toward them in the pose's forward direction.
+            pose.rotation = Quaternion.Euler(0, pose.rotation.eulerAngles.y, 0);
+            var sign = new GameObject(label + " sign").transform;
+            sign.SetParent(root, false);
+            Vector3 position = pose.position + pose.rotation * new Vector3(6.4f, 0, 0);
+            position.y = Surface(position.x, position.z);
+            sign.SetPositionAndRotation(position, pose.rotation);
+            var face = new StageGeometry();
+            face.Box(new Vector3(0, 1.9f, 0), new Vector3(3.9f, .84f, .12f), Quaternion.identity);
+            face.Box(new Vector3(-1.3f, .77f, 0), new Vector3(.11f, 1.6f, .11f), Quaternion.identity);
+            face.Box(new Vector3(1.3f, .77f, 0), new Vector3(.11f, 1.6f, .11f), Quaternion.identity);
+            face.Create("Sign panel and posts", sign, blue);
+            var caption = new GameObject("Route name");
+            caption.transform.SetParent(sign, false);
+            caption.transform.localPosition = new Vector3(0, 1.9f, -.065f);
+            var text = caption.AddComponent<TextMesh>();
+            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            caption.GetComponent<MeshRenderer>().sharedMaterial = text.font.material;
+            text.text = label;
+            text.anchor = TextAnchor.MiddleCenter;
+            text.alignment = TextAlignment.Center;
+            text.characterSize = .095f;
+            text.fontSize = 42;
+            text.color = Color.white;
+        }
+
+        float Next() => (float)random.NextDouble();
+    }
+}
+
