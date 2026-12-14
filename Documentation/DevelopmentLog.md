@@ -84,3 +84,8 @@
 - Added morning, afternoon, evening, and night lighting with clear, rainy, and foggy periods. Wet roads change appearance, and headlights switch on at night or in fog. Powered handbraking now reduces rear grip while turning and produces a smoky burnout at a stop.
 - The phone Web player waits for landscape before starting and has round action buttons beside the joysticks. Nearby traffic and rain are capped, and the existing adaptive render resolution remains active. The emulator checks used desktop software rendering. Physical phone performance is unverified.
 - Unity's 5,522 lane probes found no pavement gaps or obstructions, and all ten private-circuit recovery positions hit asphalt. Two Chrome players in the final Web build verified names, colors, synchronized poses, race invitations, the private track and a checkpoint, and return to free drive. The room API tests also exercised a spectator, ordered gates, race results, and a return to free drive. Chrome's phone emulation confirmed landscape loading and touch flight.
+
+## Public Web multiplayer
+
+- Added a hosted Node service configuration, a health endpoint, and canonical public invite support. The server serves the Web player and room API under the same origin. Precompressed WebAssembly retains its gzip encoding through the tested HTTPS tunnel.
+- Verified a public Cloudflare HTTPS tunnel in two Chrome clients. One player created a room, shared its public invite, and the other joined. Both clients saw the other driver's car and entered an invitation-only race, then returned to free drive. The temporary public link depends on the local server and tunnel running. The Render configuration is ready for a persistent deployment.

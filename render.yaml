@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: roadster-world-tour
+    runtime: node
+    plan: free
+    buildCommand: node --check Builds/Web/serve.mjs && node --check Builds/Web/rooms.mjs
+    startCommand: node Builds/Web/serve.mjs
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: 24.24.0

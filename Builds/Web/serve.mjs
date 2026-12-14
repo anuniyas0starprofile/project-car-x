@@ -6,11 +6,12 @@ import { fileURLToPath } from 'node:url';
 import { handleRoom } from './rooms.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
-const port = Number(process.env.ROADSTER_PORT ?? '8080');
-const host = process.env.ROADSTER_HOST ?? '127.0.0.1';
+const port = Number(process.env.ROADSTER_PORT ?? process.env.PORT ?? '8080');
+const host = process.env.ROADSTER_HOST ?? (process.env.PORT ? '0.0.0.0' : '127.0.0.1');
 const lanHost = process.env.ROADSTER_LAN_HOST;
 const lanAlias = Number(process.env.ROADSTER_LAN_ALIAS_PORT || 0);
-const inviteBase = process.env.ROADSTER_INVITE_URL ?? (lanHost ? `http://${lanHost}:${port}/` : '');
+const inviteBase = process.env.ROADSTER_INVITE_URL ?? process.env.RENDER_EXTERNAL_URL ??
+  (lanHost ? `http://${lanHost}:${port}/` : '');
 const types = {
   '.css': 'text/css; charset=utf-8',
   '.html': 'text/html; charset=utf-8',
@@ -35,13 +36,19 @@ const serve = async (request, response) => {
   }
   try {
     const urlPath = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
+    if (urlPath === '/healthz') {
+      response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      response.end(request.method === 'HEAD' ? undefined : 'OK');
+      return;
+    }
+    if (urlPath.includes('\\') || (urlPath !== '/' && urlPath !== '/index.html' &&
+        urlPath !== '/roadster-browser.js' && !/^\/(Build|TemplateData)\/[^/]+$/.test(urlPath))) {
+      response.writeHead(404).end();
+      return;
+    }
     const file = resolve(root, '.' + (urlPath === '/' ? '/index.html' : urlPath));
     if (!file.startsWith(resolve(root) + sep)) {
       response.writeHead(403).end();
-      return;
-    }
-    if (file.endsWith('.mjs')) {
-      response.writeHead(404).end();
       return;
     }
     const info = await stat(file);
@@ -56,7 +63,7 @@ const serve = async (request, response) => {
     const headers = {
       'Content-Type': compressed && extension === '.data' ? 'application/gzip'
         : types[extension] ?? 'application/octet-stream',
-      'Cache-Control': 'no-cache',
+      'Cache-Control': compressed ? 'no-cache, no-transform' : 'no-cache',
       ETag: etag,
       'Last-Modified': lastModified,
     };

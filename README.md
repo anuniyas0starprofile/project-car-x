@@ -61,7 +61,13 @@ $env:ROADSTER_LAN_HOST = '192.168.1.25'
 node Builds/Web/serve.mjs
 ```
 
-Friends outside your network need an internet-accessible host running that same Node server. If you host behind a reverse proxy, route game assets and `/api/room` to the same server and use an HTTPS address for invites.
+### Play from different networks
+
+Give every player the same HTTPS address. The host creates a room in **Friends & races** and shares the invite URL. The room code is filled in when someone opens the invite.
+
+For a temporary session, use a [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) to forward `http://127.0.0.1:8080`. Use the HTTPS address printed by the tunnel. The game server and tunnel must stay running during play. To copy public invites while playing from the local desktop address, set `ROADSTER_INVITE_URL` to the tunnel’s HTTPS address when starting Node.
+
+For a persistent address, deploy the included `render.yaml` from this repository as a [Render Blueprint](https://render.com/docs/your-first-deploy). The same Node service serves the Web build and room API, with `/healthz` available for health checks. The host can also be any Node.js service configured to forward game assets and `/api/room` through the same HTTPS origin. Room state lives in the server process and resets when that process restarts.
 
 ## Mobile browser controls
 
