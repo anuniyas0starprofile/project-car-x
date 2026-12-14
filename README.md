@@ -1,14 +1,15 @@
 # Roadster: World Tour
 
-A Unity 6 / URP free-drive prototype set in a compact, fictionalized version of the Bernese Alps. Three roads share one map, and four signed junctions let you change routes while driving.
+A Unity 6 / URP free-drive prototype set in a compact, fictionalized version of the Bernese Alps. The 3.13 km network connects Brienz, Axalp, and Meiringen to an Interlaken district with six city streets.
 
 | Start | Road | What to explore |
 | --- | --- | --- |
 | **1** or **Enter** | Brienz Lakeside | Lake Brienz, the bridge and the original road tunnel |
 | **2** | Axalp Pass | A mountain climb, switchback and viewpoint pullout |
 | **3** | Meiringen Valley | A gentler valley route through meadows and past a chalet village |
+| **4** | Interlaken | Enter on the north approach, then explore the station, townhouses and the Höhematte green |
 
-The minimap uses cyan for Brienz, lavender for Axalp and green for Meiringen. Pink markers show flight fuel stops. The amber marker shows your position and its white tip shows your heading. **R** recovers to the nearest road. To choose a different starting point, pause and select **Return to Title**.
+The minimap uses cyan for Brienz, lavender for Axalp, green for Meiringen, and gold for Interlaken and its two approaches. Pink markers show flight fuel stops. The amber marker shows your position and its white tip shows your heading. **R** recovers to the nearest road. To choose a different starting point, pause and select **Return to Title**.
 
 ## Play in Unity
 
@@ -75,7 +76,7 @@ The Web player can lower the 3D render resolution during sustained slowdowns. Th
 
 ## Android prototype
 
-The [Android APK](Builds/Android/RoadsterWorldTour.apk) is for testing on ARM64 devices running Android 8.0 (API 26) or later. It uses Unity’s local test signing. The same two joysticks and flight buttons work in portrait and landscape. **Settings → Mobile Joysticks** also works on Android.
+The [Phase 9 Android APK](Builds/Android/RoadsterWorldTour.apk) is for testing on ARM64 devices running Android 8.0 (API 26) or later. It uses Unity’s local test signing. The same two joysticks and flight buttons work in portrait and landscape. **Settings → Mobile Joysticks** also works on Android. Rebuild from Unity to include Interlaken in an Android APK.
 
 Install the APK with `adb install -r Builds/Android/RoadsterWorldTour.apk` while an Android device or an ARM64-compatible emulator is connected.
 

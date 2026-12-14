@@ -106,6 +106,7 @@ namespace Roadster
                     if (Input.GetKeyDown(KeyCode.Alpha1)) StartRoute(0);
                     else if (Input.GetKeyDown(KeyCode.Alpha2)) StartRoute(1);
                     else if (Input.GetKeyDown(KeyCode.Alpha3)) StartRoute(2);
+                    else if (Input.GetKeyDown(KeyCode.Alpha4)) StartRoute(3);
                     else if (Input.GetKeyDown(KeyCode.Return)) StartRoute(0);
                 }
                 else if (State == SessionState.Paused && Input.GetKeyDown(KeyCode.Return)) Begin();
@@ -119,6 +120,15 @@ namespace Roadster
             {
                 var closest = network.Closest(position);
                 Pose reference = closest.Pose;
+                if (closest.Road.IsUrban)
+                {
+                    // At the end of a street, give both axles room on the pavement.
+                    const float clearance = 6;
+                    float along = Mathf.Lerp(closest.Road.Distance[closest.Index],
+                        closest.Road.Distance[closest.Index + 1], closest.Progress);
+                    reference = closest.Road.PoseAtDistance(
+                        Mathf.Clamp(along, clearance, closest.Road.Length - clearance));
+                }
                 if (Vector3.Dot(car.transform.forward, reference.rotation * Vector3.forward) < 0)
                     reference.rotation *= Quaternion.Euler(0, 180, 0);
                 Recover(LanePose(reference));
@@ -162,11 +172,7 @@ namespace Roadster
             if (State == SessionState.Driving && FuelStatus == FuelService.Ready) refueling = true;
         }
 
-        Pose StartPose()
-        {
-            AlpineRoute road = network.Roads[startRoad];
-            return LanePose(road.GetPose(startRoad == 0 ? 2 : road.IndexAtDistance(29)));
-        }
+        Pose StartPose() => LanePose(network.StartPose(startRoad));
 
         static Pose LanePose(Pose pose)
         {

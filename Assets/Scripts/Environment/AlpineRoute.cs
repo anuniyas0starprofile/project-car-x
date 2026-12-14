@@ -10,14 +10,16 @@ namespace Roadster
         public Vector3[] Shoulder { get; }
         public float[] Distance { get; }
         public bool IsLoop { get; }
+        public bool IsUrban { get; }
         public int SegmentCount => Center.Length - 1;
         public float Length => Distance[SegmentCount];
 
-        public AlpineRoute(string name, Vector3[] center, bool loop = false)
+        public AlpineRoute(string name, Vector3[] center, bool loop = false, bool urban = false)
         {
             Name = name;
             Center = center;
             IsLoop = loop;
+            IsUrban = urban;
             Shoulder = new Vector3[center.Length];
             Distance = new float[center.Length];
             for (int i = 0; i < center.Length; i++)
@@ -39,6 +41,12 @@ namespace Roadster
         {
             int index = System.Array.BinarySearch(Distance, distance);
             return Mathf.Clamp(index >= 0 ? index : ~index - 1, 0, SegmentCount - 1);
+        }
+
+        public Pose PoseAtDistance(float distance)
+        {
+            int index = IndexAtDistance(distance);
+            return GetPose(index, Mathf.InverseLerp(Distance[index], Distance[index + 1], distance));
         }
 
         public bool OnBridge(int index) => IsLoop && index is >= 17 and <= 33;

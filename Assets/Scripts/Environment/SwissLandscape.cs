@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Roadster
 {
-    public sealed class SwissLandscape
+    public sealed partial class SwissLandscape
     {
         readonly AlpineNetwork network;
         readonly Transform root;
@@ -43,6 +43,7 @@ namespace Roadster
             TreesAndVillage();
             ScenicStops();
             BuildFuelStops();
+            BuildCity();
         }
 
         float Surface(float x, float z)
@@ -55,6 +56,8 @@ namespace Roadster
                 + Hill(x, z, 280, 89, 115, 105, 11)
                 + Hill(x, z, -225, -154, 77, 120, 24);
             float basin = Mathf.SmoothStep(-5.7f, Mathf.Max(-.9f, land), Mathf.InverseLerp(.66f, .99f, radial));
+            basin = Mathf.SmoothStep(AlpineNetwork.CityLevel - .67f, basin,
+                Mathf.InverseLerp(8, 47, AlpineNetwork.CityDistance(x, z)));
             if (!network.Nearby(new Vector3(x, 0, z), out var road)) return basin;
             if (road.Road.OnBridge(road.Index) && road.Distance < 13)
                 return Mathf.Lerp(-4.7f, basin, Mathf.InverseLerp(6, 13, road.Distance));
@@ -73,7 +76,7 @@ namespace Roadster
 
         void Terrain()
         {
-            const int xCells = 192, zCells = 160, tile = 32;
+            const int xCells = 256, zCells = 160, tile = 32;
             const float step = 4;
             var grid = new Vector3[xCells + 1, zCells + 1];
             for (int x = 0; x <= xCells; x++)
@@ -93,7 +96,7 @@ namespace Roadster
                 for (int x = tileX; x < tileX + tile; x++)
                 for (int z = tileZ; z < tileZ + tile; z++)
                 {
-                    float noise = Mathf.PerlinNoise(x * .18f + 5, z * .18f + 12);
+                    float noise = Mathf.PerlinNoise((x - (xCells - 192)) * .18f + 5, z * .18f + 12);
                     int shade = noise < .43f ? 0 : noise < .58f ? 1 : 2;
                     geometry[shade].Quad(grid[x, z], grid[x, z + 1], grid[x + 1, z + 1], grid[x + 1, z]);
                 }
@@ -152,7 +155,9 @@ namespace Roadster
             {
                 float angle = peak * 2 * Mathf.PI / 20;
                 float distance = 402 + 84 * Next();
-                var origin = new Vector3(Mathf.Cos(angle) * distance, -11, Mathf.Sin(angle) * distance);
+                float east = Mathf.Cos(angle);
+                distance += Mathf.Max(0, -east - .3f) * 300;
+                var origin = new Vector3(east * distance, -11, Mathf.Sin(angle) * distance);
                 float span = 64 + 76 * Next();
                 float altitude = 92 + 104 * Next();
                 var rings = new Vector3[radius.Length, sides];
@@ -211,6 +216,11 @@ namespace Roadster
                 bool bayOpening = Mathf.Max(rightEdge, nextRightEdge) > AlpineRoute.HalfWidth;
                 asphalt.Quad(Edge(route, i, -4.5f, level), Edge(route, i + 1, -4.5f, level),
                     Edge(route, i + 1, nextRightEdge, level), Edge(route, i, rightEdge, level));
+                if (route.IsUrban)
+                {
+                    BuildStreetSegment(route, i, pose, shoulder, white, center);
+                    continue;
+                }
                 if (!junction)
                 {
                     Ribbon(route, shoulder, i, -5.1f, -4.5f, level - .02f);
@@ -274,7 +284,8 @@ namespace Roadster
                     tunnelLight.Box(Edge(route, i, 0, 4.49f), new Vector3(1.3f, .12f, .36f), pose.rotation);
             }
             asphalt.Create("Driveable asphalt", root, Paint("Asphalt", "333A43"), true);
-            shoulder.Create("Road shoulders", root, Paint("Shoulder", "7F7F72"), true);
+            shoulder.Create(route.IsUrban ? "City sidewalks" : "Road shoulders", root,
+                route.IsUrban ? Paint("Paving stone", "A9A3A0") : Paint("Shoulder", "7F7F72"), true);
             white.Create("Edge lines and bollards", root, Paint("Porcelain", "D7E2E4"), shadows: false);
             center.Create("Lane markings", root, Paint("Painted amber", "F4C66E"), shadows: false);
             rails.Create("Steel guardrails", root, Paint("Galvanized steel", "819DA2", .32f));
@@ -328,13 +339,14 @@ namespace Roadster
             var groves = new Dictionary<Vector2Int, PineMeshes>();
             for (int i = 0; i < 1950; i++)
             {
-                float x = Mathf.Lerp(AlpineNetwork.MinX - 18, AlpineNetwork.MaxX + 18, Next());
+                float x = Mathf.Lerp(-273, AlpineNetwork.MaxX + 18, Next());
                 float z = Mathf.Lerp(AlpineNetwork.MinZ - 12, AlpineNetwork.MaxZ + 24, Next());
                 float y = Surface(x, z);
                 bool nearRoad = network.Nearby(new Vector3(x, 0, z), out var hit) && hit.Distance < 9;
                 bool village = x > 124 && x < 150 && z > -31 && z < 24;
                 bool meiringen = x > 243 && x < 286 && z > -98 && z < -55;
-                if (y < -.88f || nearRoad || village || meiringen || NearFuelStop(x, z)) continue;
+                if (y < -.88f || nearRoad || village || meiringen || NearFuelStop(x, z) ||
+                    AlpineNetwork.CityDistance(x, z) < 9) continue;
                 Vector3 point = new(x, y - .25f, z);
                 float treeHeight = 2.2f + 5.9f * Next();
                 var sector = new Vector2Int(Mathf.FloorToInt(x / groveSize), Mathf.FloorToInt(z / groveSize));
@@ -452,7 +464,7 @@ namespace Roadster
             Material stone = Paint("Viewpoint stone", "7B8588");
             Material gravel = Paint("Viewpoint gravel", "A29479");
             var lakeside = network.Roads[0];
-            for (int i = 1; i < network.Roads.Length; i++)
+            for (int i = 1; i <= 2; i++)
             {
                 var road = network.Roads[i];
                 RouteSign(road.GetPose(road.IndexAtDistance(18)), road.Name, blue);
@@ -461,16 +473,17 @@ namespace Roadster
                 RouteSign(end, road.Name, blue);
                 for (int junction = (i - 1) * 2; junction < i * 2; junction++)
                 {
-                    var position = network.Junctions[junction];
-                    int closest = 0;
-                    for (int sample = 1; sample < lakeside.SegmentCount; sample++)
-                        if ((lakeside.Center[sample] - position).sqrMagnitude <
-                            (lakeside.Center[closest] - position).sqrMagnitude) closest = sample;
-                    var approach = lakeside.GetPose(Mathf.Max(0, closest - 5));
-                    Vector3 branchDirection = (junction % 2 == 0 ? road.Center[6] : road.Center[^7]) - position;
-                    bool turnsRight = Vector3.Dot(approach.rotation * Vector3.right, branchDirection) > 0;
-                    RouteSign(approach, turnsRight ? road.Name + "  >" : "<  " + road.Name, blue);
+                    LakeTurnSign(lakeside, junction, junction % 2 == 0 ? road.Center[6] : road.Center[^7], road.Name, blue);
                 }
+            }
+            for (int i = 3; i <= 4; i++)
+            {
+                var approach = network.Roads[i];
+                LakeTurnSign(lakeside, i + 1, approach.Center[6], "Interlaken", blue);
+                RouteSign(approach.GetPose(approach.IndexAtDistance(approach.Length - 13)), "Interlaken", blue);
+                Pose exit = approach.GetPose(approach.IndexAtDistance(approach.Length - 38));
+                exit.rotation *= Quaternion.Euler(0, 180, 0);
+                RouteSign(exit, "Brienz", blue);
             }
 
             var pass = network.Roads[1];
@@ -490,6 +503,18 @@ namespace Roadster
             wall.Box(platform - right * 3.1f - Vector3.up * 1.15f, new Vector3(.58f, 2.3f, 14), level);
             wall.Create("Axalp viewpoint wall", root, stone, true);
             RouteSign(new Pose(view.position - forward * 12 - right * 11.6f, level), "Axalp Viewpoint", blue);
+        }
+
+        void LakeTurnSign(AlpineRoute lakeside, int junction, Vector3 branchPoint, string label, Material blue)
+        {
+            var position = network.Junctions[junction];
+            int closest = 0;
+            for (int sample = 1; sample < lakeside.SegmentCount; sample++)
+                if ((lakeside.Center[sample] - position).sqrMagnitude <
+                    (lakeside.Center[closest] - position).sqrMagnitude) closest = sample;
+            Pose approach = lakeside.GetPose(Mathf.Max(0, closest - 5));
+            bool turnsRight = Vector3.Dot(approach.rotation * Vector3.right, branchPoint - position) > 0;
+            RouteSign(approach, turnsRight ? label + "  >" : "<  " + label, blue);
         }
 
         void RouteSign(Pose pose, string label, Material blue)

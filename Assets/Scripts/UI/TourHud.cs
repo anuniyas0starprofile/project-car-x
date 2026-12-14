@@ -15,8 +15,9 @@ namespace Roadster
         static readonly Color ButtonDark = new(.070f, .145f, .200f, .98f);
         static readonly Color ButtonHover = new(.14f, .27f, .33f, 1);
         static readonly string[] RouteDescriptions = { "Lake road, bridge and tunnel", "Switchbacks and an alpine lookout",
-            "Open meadows and a chalet village" };
-        static readonly Color[] RoadColors = { new(.50f, .86f, .93f), new(.85f, .70f, .98f), new(.53f, .90f, .64f) };
+            "Open meadows and a chalet village", "Station district, town green and city streets" };
+        static readonly Color[] RoadColors = { new(.50f, .86f, .93f), new(.85f, .70f, .98f), new(.53f, .90f, .64f),
+            new(1f, .81f, .49f) };
         SwissPrototype game;
         GUIStyle title, display, heading, paragraph, small, button, secondaryButton, right, warning, routeTitle, touchLabel;
         Texture2D routeMap, stickDisc;
@@ -89,9 +90,9 @@ namespace Roadster
 
         void Arrival()
         {
-            float y = Mathf.Max(20, (height - 505) * .5f);
+            float y = Mathf.Max(12, (height - 553) * .5f);
             float x = 42;
-            Panel(new Rect(x, y, 462, 505));
+            Panel(new Rect(x, y, 462, 553));
             Fill(new Rect(x, y, 4, 137), Sky);
             Label("BERNESE ALPS  /  SWITZERLAND", x + 27, y + 18, 414, 20, small);
             Label("ROADSTER", x + 23, y + 39, 423, 65, title);
@@ -99,29 +100,29 @@ namespace Roadster
             Fill(new Rect(x + 26, y + 151, 410, 1), Rule);
             Label("Choose a starting point", x + 26, y + 165, 410, 35, heading);
             Label($"{game.Network.Length / 1000f:F2} km of connected roads", x + 27, y + 200, 408, 25, paragraph);
-            for (int i = 0; i < game.Network.Roads.Length; i++)
+            for (int i = 0; i < game.Network.StartCount; i++)
             {
                 float row = y + 233 + i * 54;
                 Rect card = new(x + 26, row, 410, 47);
                 Fill(card, card.Contains(Event.current.mousePosition) ? ButtonHover : ButtonDark);
                 Fill(new Rect(card.x, card.y, 3, card.height), RoadColors[i]);
                 Label($"{i + 1}", x + 40, row, 19, 47, small);
-                Label(game.Network.Roads[i].Name, x + 71, row + 1, 259, 25, routeTitle);
+                Label(i == 3 ? "Interlaken" : game.Network.Roads[i].Name, x + 71, row + 1, 259, 25, routeTitle);
                 Label(RouteDescriptions[i], x + 71, row + 24, 290, 20, paragraph);
                 if (i == 0) Label("ENTER", x + 361, row, 61, 47, right);
                 if (GUI.Button(card, GUIContent.none, GUIStyle.none)) game.StartRoute(i);
             }
-            if (Action("SETTINGS", new Rect(x + 26, y + 402, 176, 33), false)) game.OpenAudioSettings();
-            Fill(new Rect(x + 26, y + 448, 410, 1), Rule);
+            if (Action("SETTINGS", new Rect(x + 26, y + 450, 176, 33), false)) game.OpenAudioSettings();
+            Fill(new Rect(x + 26, y + 496, 410, 1), Rule);
             if (game.Touch.Active)
             {
-                Label("LEFT STICK  STEER    RIGHT STICK  DRIVE", x + 26, y + 454, 416, 20, small);
-                Label("STOP AT A FLIGHT FUEL BAY TO REFUEL", x + 26, y + 476, 416, 20, small);
+                Label("LEFT STICK  STEER    RIGHT STICK  DRIVE", x + 26, y + 502, 416, 20, small);
+                Label("STOP AT A FLIGHT FUEL BAY TO REFUEL", x + 26, y + 524, 416, 20, small);
             }
             else
             {
-                Label("WASD  DRIVE    SPACE  JUMP    F  FLIGHT    M  MUTE", x + 26, y + 454, 416, 20, small);
-                Label("C  CAMERA    H  HANDBRAKE    R  RECOVER    ESC  PAUSE", x + 26, y + 476, 416, 20, small);
+                Label("WASD  DRIVE    SPACE  JUMP    F  FLIGHT    M  MUTE", x + 26, y + 502, 416, 20, small);
+                Label("C  CAMERA    H  HANDBRAKE    R  RECOVER    ESC  PAUSE", x + 26, y + 524, 416, 20, small);
             }
         }
 
@@ -159,13 +160,14 @@ namespace Roadster
             float mapY = height - 243;
             Panel(new Rect(right, mapY, 210, 219));
             Label("ROUTE MAP", right + 15, mapY + 8, 168, 22, small);
-            Map(new Rect(right + 18, mapY + 38, 174, 112));
+            Map(new Rect(right + 18, mapY + 36, 174, 100));
             string[] labels = MapLegend;
             for (int i = 0; i < labels.Length; i++)
             {
-                float left = right + 14 + i * 47;
-                Fill(new Rect(left, mapY + 160, 5, 5), i == 3 ? FuelStopColor : RoadColors[i]);
-                Label(labels[i], left + 8, mapY + 151, 42, 22, small);
+                float left = right + 14 + i % 3 * 61;
+                float top = mapY + 133 + i / 3 * 19;
+                Fill(new Rect(left, top + 9, 5, 5), i == RoadColors.Length ? FuelStopColor : RoadColors[i]);
+                Label(labels[i], left + 8, top, 52, 22, small);
             }
             if (interactive && Action($"{game.CameraView}  /  C", new Rect(right + 14, mapY + 179, 182, 27)))
                 game.ChangeCamera();
@@ -318,7 +320,7 @@ namespace Roadster
             Fill(new Rect(40, y + 25, 219 * fraction, 4), color);
         }
 
-        static readonly string[] MapLegend = { "LAKE", "PASS", "VALLEY", "FUEL" };
+        static readonly string[] MapLegend = { "LAKE", "PASS", "VALLEY", "CITY", "FUEL" };
 
         void Map(Rect area)
         {
@@ -347,7 +349,7 @@ namespace Roadster
             for (int roadIndex = 0; roadIndex < game.Network.Roads.Length; roadIndex++)
             {
                 var road = game.Network.Roads[roadIndex];
-                Color32 lineColor = RoadColors[roadIndex];
+                Color32 lineColor = RoadColors[Mathf.Min(roadIndex, RoadColors.Length - 1)];
                 Vector2 previous = Point(road.Center[0], bounds);
                 for (int i = 1; i <= road.SegmentCount; i++)
                 {

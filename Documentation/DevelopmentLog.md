@@ -69,3 +69,10 @@
 - Added a repeatable Unity build for a locally signed ARM64 APK with application ID `com.roadsterworldtour.game`, minimum Android API 26 and target API 36. Android uses the shared two-joystick controls and sizes their touch targets for high-density screens.
 - Verified the APK signature, installed it on an Android 17 emulator with ARM64 translation, and launched the native game. The touch checks covered two-thumb steering and acceleration, the handbrake, takeoff, recovery, and refueling from 70% back to 100%. The HUD reflowed after rotating from portrait to landscape. Physical Android hardware remains untested.
 - Added “Velvet Orbit” as looping background music. A fresh Android install showed the 60% default in Settings. The music setting is saved independently from the vehicle and ambience volumes and follows the master volume and mute controls. Chrome detected a 170.2-second looping audio source, confirmed silence when muted, and verified that the track continued when starting a drive. The updated Web export is 15.1 MB.
+
+## Swiss expansion — Interlaken district
+
+- Extended the connected Swiss road network from 1.88 km to 3.13 km. The Interlaken district adds six city streets and two approaches from the Brienz loop, with a station forecourt, townhouse blocks, crosswalks and the Höhematte green.
+- Added Interlaken as the fourth title-screen start, signed both Brienz connections, and added a flight fuel bay on the north approach. The minimap shows the new streets and connectors in gold.
+- Checked the endpoint joins for all eight new roads and ran 2,798 pavement probes across both lanes of the entire network. Every probe hit asphalt with no obstructions. The largest measured difference from the expected road elevation was 0.148 m.
+- Drove from the Interlaken approach through the Höheweg junctions in Chrome on Windows. After driving past the west end, road recovery returned the car to pavement inside the junction. Returning to the title and starting Brienz still worked. Chrome phone emulation verified the Interlaken route card, touch driving, landscape flight and recovery. The Web export is 15.1 MB.
