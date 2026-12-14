@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Roadster
@@ -9,6 +10,14 @@ namespace Roadster
         readonly Transform root;
         readonly Shader shader;
         readonly System.Random random = new(8119);
+
+        sealed class PineMeshes
+        {
+            public readonly StageGeometry Trunks = new();
+            public readonly StageGeometry Shade = new();
+            public readonly StageGeometry Tips = new();
+            public readonly StageGeometry Distance = new();
+        }
 
         public SwissLandscape(AlpineNetwork network, Transform root, Shader shader)
         {
@@ -73,6 +82,7 @@ namespace Roadster
             }
             Material[] meadow = { Paint("Meadow shade", "557D51"), Paint("Meadow", "658655"),
                 Paint("Sunny meadow", "769663") };
+            int[] collisionTriangles = TerrainIndices(tile);
             for (int tileX = 0; tileX < xCells; tileX += tile)
             for (int tileZ = 0; tileZ < zCells; tileZ += tile)
             {
@@ -85,8 +95,46 @@ namespace Roadster
                     geometry[shade].Quad(grid[x, z], grid[x, z + 1], grid[x + 1, z + 1], grid[x + 1, z]);
                 }
                 for (int i = 0; i < meadow.Length; i++)
-                    geometry[i].Create("Alpine terrain", root, meadow[i], true, false);
+                    geometry[i].Create("Alpine terrain", root, meadow[i], shadows: false);
+                TerrainCollider(grid, tileX, tileZ, tile, collisionTriangles);
             }
+        }
+
+        static int[] TerrainIndices(int tile)
+        {
+            var triangles = new int[tile * tile * 6];
+            int stride = tile + 1;
+            int index = 0;
+            for (int x = 0; x < tile; x++)
+            for (int z = 0; z < tile; z++)
+            {
+                int a = x * stride + z;
+                triangles[index++] = a;
+                triangles[index++] = a + 1;
+                triangles[index++] = a + stride + 1;
+                triangles[index++] = a;
+                triangles[index++] = a + stride + 1;
+                triangles[index++] = a + stride;
+            }
+            return triangles;
+        }
+
+        void TerrainCollider(Vector3[,] grid, int tileX, int tileZ, int tile, int[] triangles)
+        {
+            int stride = tile + 1;
+            var points = new Vector3[stride * stride];
+            for (int x = 0; x <= tile; x++)
+            for (int z = 0; z <= tile; z++)
+                points[x * stride + z] = grid[tileX + x, tileZ + z];
+
+            var surface = new Mesh { name = "Indexed alpine terrain", vertices = points, triangles = triangles };
+            var obj = new GameObject("Alpine terrain collision");
+            obj.transform.SetParent(root, false);
+            var collider = obj.AddComponent<MeshCollider>();
+            // The indexed grid already shares edge vertices and has no degenerate triangles.
+            collider.cookingOptions = MeshColliderCookingOptions.CookForFasterSimulation |
+                MeshColliderCookingOptions.UseFastMidphase;
+            collider.sharedMesh = surface;
         }
 
         void Peaks()
@@ -264,9 +312,8 @@ namespace Roadster
 
         void TreesAndVillage()
         {
-            var trunks = new StageGeometry();
-            var dark = new StageGeometry();
-            var needles = new StageGeometry();
+            const float groveSize = 96;
+            var groves = new Dictionary<Vector2Int, PineMeshes>();
             for (int i = 0; i < 1950; i++)
             {
                 float x = Mathf.Lerp(AlpineNetwork.MinX - 18, AlpineNetwork.MaxX + 18, Next());
@@ -278,15 +325,38 @@ namespace Roadster
                 if (y < -.88f || nearRoad || village || meiringen) continue;
                 Vector3 point = new(x, y - .25f, z);
                 float treeHeight = 2.2f + 5.9f * Next();
-                trunks.Box(point + Vector3.up * treeHeight * .24f, new Vector3(.28f, treeHeight * .49f, .28f),
+                var sector = new Vector2Int(Mathf.FloorToInt(x / groveSize), Mathf.FloorToInt(z / groveSize));
+                if (!groves.TryGetValue(sector, out PineMeshes grove))
+                {
+                    grove = new PineMeshes();
+                    groves.Add(sector, grove);
+                }
+                grove.Trunks.Box(point + Vector3.up * treeHeight * .24f, new Vector3(.28f, treeHeight * .49f, .28f),
                     Quaternion.identity);
-                dark.Cone(point + Vector3.up * treeHeight * .23f, treeHeight * .22f, treeHeight * .57f, 7);
-                needles.Cone(point + Vector3.up * treeHeight * .44f, treeHeight * .166f, treeHeight * .44f, 7);
-                dark.Cone(point + Vector3.up * treeHeight * .62f, treeHeight * .123f, treeHeight * .40f, 7);
+                grove.Shade.Cone(point + Vector3.up * treeHeight * .23f, treeHeight * .22f, treeHeight * .57f, 7);
+                grove.Tips.Cone(point + Vector3.up * treeHeight * .44f, treeHeight * .166f, treeHeight * .44f, 7);
+                grove.Shade.Cone(point + Vector3.up * treeHeight * .62f, treeHeight * .123f, treeHeight * .40f, 7);
+                grove.Distance.Cone(point + Vector3.up * treeHeight * .19f, treeHeight * .21f, treeHeight * .83f, 5);
             }
-            trunks.Create("Pine trunks", root, Paint("Pine bark", "51463D"), shadows: false);
-            dark.Create("Pine grove", root, Paint("Pine needles", "224D43"));
-            needles.Create("Sunlit pine branches", root, Paint("Pine tips", "336451"));
+            Material bark = Paint("Pine bark", "51463D");
+            Material shade = Paint("Pine needles", "224D43");
+            Material tips = Paint("Pine tips", "336451");
+            foreach (var entry in groves)
+            {
+                var groveRoot = new GameObject($"Pine grove {entry.Key.x}, {entry.Key.y}");
+                groveRoot.transform.SetParent(root, false);
+                PineMeshes grove = entry.Value;
+                Renderer[] detail =
+                {
+                    grove.Trunks.Create("Pine trunks", groveRoot.transform, bark, shadows: false),
+                    grove.Shade.Create("Pine canopy", groveRoot.transform, shade),
+                    grove.Tips.Create("Sunlit pine branches", groveRoot.transform, tips, shadows: false)
+                };
+                Renderer distant = grove.Distance.Create("Distant pines", groveRoot.transform, shade, shadows: false);
+                var lod = groveRoot.AddComponent<LODGroup>();
+                lod.SetLODs(new[] { new LOD(.44f, detail), new LOD(.04f, new[] { distant }) });
+                lod.RecalculateBounds();
+            }
 
             var walls = new StageGeometry();
             var timbers = new StageGeometry();

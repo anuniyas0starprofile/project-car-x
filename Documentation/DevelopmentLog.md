@@ -46,3 +46,12 @@
 - Added four original sound assets. The electric motor responds to speed and load, the thrusters have an ignition sound and a sustained exhaust loop, and alpine wind and birds provide the ambient bed.
 - Added a separate tank for sustained flight and assisted landing. A full tank lasts roughly 55 seconds at stationary hover. At zero, the Rigidbody falls under gravity without flight forces. Recovery keeps the empty tank. Restart Route refills it.
 - Chrome played the staged Web build and produced measurable output for the ambient bed, accelerating motor, jump ignition and sustained thrusters. Mute reduced the measured output to zero. The HUD showed progressive fuel loss, then 0% and Free Fall. Recovery preserved the empty tank and Restart Route restored 100%. The browser reported no request or runtime errors.
+
+## Phase 7 — Web performance
+
+- Switched the Web payload to gzip with native browser decompression. The local server serves the MIME type needed for WebAssembly streaming and revalidates unchanged assets with ETags. A direct gzip Wasm request returned HTTP 200 and a matching ETag returned HTTP 304.
+- Set the initial WebAssembly memory to 128 MB based on the previous startup profile. Replaced the terrain's three collider meshes per tile with one indexed collider covering the same triangles. Forest chunks use simpler meshes at distance, and the Web player can step down 3D resolution during sustained slowdowns.
+- In one matched cold Chrome run on Windows, using software WebGL at a 1280 × 720 canvas with a simulated 20 Mb/s connection, player transfers fell from 39.92 MB to 11.68 MB. Player initialization fell from 87.4 s to 45.3 s and startup WebAssembly memory growths fell from five to zero.
+- The settled Brienz camera rendered about 147,000 triangles per frame before the changes and about 78,000 after. The same constrained software-rendered benchmark rose from 1.65 to 2.55 rendered frames per second. These figures characterize the comparison on this host, and frame rates on hardware-accelerated browsers will vary.
+- The optimized Chrome run verified flight, assisted landing on the indexed terrain and roadside recovery. The HUD continued to render at canvas resolution when the 3D view stepped down.
+- After deployment to localhost, a second Chrome run selected Meiringen Valley and reached 64 km/h on the road. The network and runtime checks reported no errors.

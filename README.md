@@ -51,6 +51,8 @@ $editor = 'C:\Program Files\Unity\Hub\Editor\6000.6.11f1\Editor\Unity.exe'
 Start-Process -FilePath $editor -Wait -WindowStyle Hidden -ArgumentList '-batchmode -nographics -quit -projectPath "." -buildTarget WebGL -executeMethod RoadsterEditor.PrototypeBuild.BuildWeb -logFile "web-build.log"'
 ```
 
-The export uses uncompressed assets for ordinary static HTTP serving. The browser, Unity and Blender workflow details are in the [development log](Documentation/DevelopmentLog.md).
+The Web export ships with gzip-compressed data, JavaScript and WebAssembly. The bundled server supplies the native compression headers and revalidates unchanged files. If you host the export elsewhere, serve the `.gz` files with `Content-Encoding: gzip` and the WebAssembly file with `Content-Type: application/wasm`. [Unity server configuration](https://docs.unity3d.com/es/current/Manual/Webgl-Server-configuration-for-WebAssembly-streaming.html)
+
+The Web player can lower the 3D render resolution during sustained slowdowns. The menus and HUD stay at the canvas resolution. Build and test details are in the [development log](Documentation/DevelopmentLog.md).
 
 

@@ -39,10 +39,25 @@ createServer(async (request, response) => {
       response.writeHead(404).end();
       return;
     }
-    response.writeHead(200, {
-      'Content-Type': types[extname(file)] ?? 'application/octet-stream',
-      'Content-Length': info.size,
-    });
+    const compressed = file.endsWith('.gz');
+    const extension = extname(compressed ? file.slice(0, -3) : file);
+    const etag = `W/"${info.size.toString(16)}-${Math.trunc(info.mtimeMs).toString(16)}"`;
+    const lastModified = info.mtime.toUTCString();
+    const headers = {
+      'Content-Type': compressed && extension === '.data' ? 'application/gzip'
+        : types[extension] ?? 'application/octet-stream',
+      'Cache-Control': 'no-cache',
+      ETag: etag,
+      'Last-Modified': lastModified,
+    };
+    if (compressed) headers['Content-Encoding'] = 'gzip';
+    const validators = request.headers['if-none-match']?.split(',').map(value => value.trim());
+    if (validators ? validators.includes(etag) || validators.includes('*')
+      : request.headers['if-modified-since'] === lastModified) {
+      response.writeHead(304, headers).end();
+      return;
+    }
+    response.writeHead(200, { ...headers, 'Content-Length': info.size });
     if (request.method === 'HEAD') response.end();
     else createReadStream(file).on('error', () => response.destroy()).pipe(response);
   } catch {

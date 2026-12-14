@@ -57,7 +57,9 @@ namespace RoadsterEditor
 
         static void ConfigureWeb()
         {
-            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
+            PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
+            PlayerSettings.WebGL.decompressionFallback = false;
+            PlayerSettings.WebGL.initialMemorySize = 128;
             PlayerSettings.WebGL.template = "APPLICATION:Default";
             PlayerSettings.defaultWebScreenWidth = 1280;
             PlayerSettings.defaultWebScreenHeight = 720;

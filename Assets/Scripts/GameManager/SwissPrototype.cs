@@ -76,6 +76,9 @@ namespace Roadster
             Audio.Configure(this);
             gameObject.AddComponent<TourHud>().Configure(this);
             SetState(SessionState.Arrival);
+#if UNITY_WEBGL && !UNITY_EDITOR
+            gameObject.AddComponent<WebRenderBudget>().Configure(this);
+#endif
         }
 
         void LateUpdate()
