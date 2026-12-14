@@ -14,8 +14,10 @@ namespace Roadster
         static readonly Color FuelStopColor = new(1f, .60f, .69f);
         static readonly Color ButtonDark = new(.070f, .145f, .200f, .98f);
         static readonly Color ButtonHover = new(.14f, .27f, .33f, 1);
+        static readonly string[] RouteNames = { "Brienz Lakeside", "Axalp Pass", "Meiringen Valley", "Interlaken", "Zürich Quarter", "Sandstone Dunes" };
         static readonly string[] RouteDescriptions = { "Lake road, bridge and tunnel", "Switchbacks and an alpine lookout",
-            "Open meadows and a chalet village", "Station district, town green and city streets" };
+            "Open meadows and a chalet village", "Station district and town green", "City avenues and fountain square",
+            "Sandy ridges and an off-road valley" };
         static readonly Color[] RoadColors = { new(.50f, .86f, .93f), new(.85f, .70f, .98f), new(.53f, .90f, .64f),
             new(1f, .81f, .49f) };
         SwissPrototype game;
@@ -102,14 +104,14 @@ namespace Roadster
             Label($"{game.Network.Length / 1000f:F2} km of connected roads", x + 27, y + 200, 408, 25, paragraph);
             for (int i = 0; i < game.Network.StartCount; i++)
             {
-                float row = y + 233 + i * 54;
-                Rect card = new(x + 26, row, 410, 47);
+                float row = y + 228 + i * 36;
+                Rect card = new(x + 26, row, 410, 33);
                 Fill(card, card.Contains(Event.current.mousePosition) ? ButtonHover : ButtonDark);
-                Fill(new Rect(card.x, card.y, 3, card.height), RoadColors[i]);
-                Label($"{i + 1}", x + 40, row, 19, 47, small);
-                Label(i == 3 ? "Interlaken" : game.Network.Roads[i].Name, x + 71, row + 1, 259, 25, routeTitle);
-                Label(RouteDescriptions[i], x + 71, row + 24, 290, 20, paragraph);
-                if (i == 0) Label("ENTER", x + 361, row, 61, 47, right);
+                Fill(new Rect(card.x, card.y, 3, card.height), RoadColors[Mathf.Min(i, RoadColors.Length - 1)]);
+                Label($"{i + 1}", x + 40, row, 19, 33, small);
+                Label(RouteNames[i], x + 71, row, 291, 18, routeTitle);
+                Label(RouteDescriptions[i], x + 71, row + 17, 290, 15, small);
+                if (i == 0) Label("ENTER", x + 361, row, 61, 33, right);
                 if (GUI.Button(card, GUIContent.none, GUIStyle.none)) game.StartRoute(i);
             }
             if (Action("SETTINGS", new Rect(x + 26, y + 450, 176, 33), false)) game.OpenAudioSettings();
@@ -134,7 +136,7 @@ namespace Roadster
                 return;
             }
             Panel(new Rect(24, 24, 271, 65));
-            Label("SWITZERLAND   /   FREE DRIVE", 39, 29, 239, 22, small);
+            Label("SWITZERLAND   /   " + game.Conditions.Caption, 39, 29, 239, 22, small);
             Label(game.CurrentRoad, 39, 50, 241, 30, heading);
 
             float y = height - 231;
@@ -145,7 +147,8 @@ namespace Roadster
                 FlightRig.DriveMode.Experimental => "EXPERIMENTAL FLIGHT",
                 FlightRig.DriveMode.Landing => "LANDING ASSIST",
                 FlightRig.DriveMode.Unpowered => "FREE FALL",
-                _ => game.Car.HandbrakeEngaged ? "HANDBRAKE" : game.Car.Reversing ? "REVERSE" : "ROAD MODE"
+                _ => game.Car.BurningOut ? "BURNOUT" : game.Car.Drifting ? "DRIFT" :
+                    game.Car.HandbrakeEngaged ? "HANDBRAKE" : game.Car.Reversing ? "REVERSE" : "ROAD MODE"
             };
             Panel(new Rect(24, y, 252, 207));
             Label(mode, 40, y + 9, 220, 22, flight.Mode == FlightRig.DriveMode.Unpowered ? warning : small);
@@ -189,6 +192,7 @@ namespace Roadster
                     _ => status
                 };
             }
+            if (game.InRace) status = game.RaceCaption;
             const float flightPanelWidth = 386;
             float center = (width - flightPanelWidth) * .5f;
             Panel(new Rect(center, height - 76, flightPanelWidth, 52));
@@ -232,7 +236,7 @@ namespace Roadster
             Fill(new Rect(x + 10, dash + 110, 185 * flight.Fuel, 4), flight.Fuel <= .2f ? Warning : Amber);
 
             Panel(new Rect(rightEdge - 166, dash, 166, 125));
-            Label("MAP  /  + FUEL", rightEdge - 155, dash + 3, 145, 21, small);
+            Label(game.Conditions.Caption, rightEdge - 155, dash + 3, 145, 21, small);
             Map(new Rect(rightEdge - 154, dash + 30, 141, 82));
 
             if (!interactive) return;
@@ -251,9 +255,11 @@ namespace Roadster
                 {
                     SwissPrototype.FuelService.Refueling => "REFUELING · STAY STOPPED",
                     SwissPrototype.FuelService.Park => "FUEL STOP · PARK TO REFUEL",
-                    _ => game.Car.HandbrakeEngaged ? "HANDBRAKE" : "ROAD MODE"
+                    _ => game.Car.BurningOut ? "BURNOUT" : game.Car.Drifting ? "DRIFT" :
+                        game.Car.HandbrakeEngaged ? "HANDBRAKE" : "ROAD MODE"
                 }
             };
+            if (game.InRace) status = game.RaceCaption;
             if (game.FuelStatus == SwissPrototype.FuelService.Ready)
             {
                 if (Action("REFUEL FLIGHT TANK", new Rect(center, deck - 43, statusWidth, 37)))
@@ -276,8 +282,15 @@ namespace Roadster
         void TouchButton(Rect screen, string text, bool held)
         {
             Rect rect = Logical(screen);
-            Fill(rect, held ? ButtonHover : Ink);
-            Fill(new Rect(rect.x, rect.y, rect.width, 1), held ? Sky : Rule);
+            if (Event.current.type == EventType.Repaint)
+            {
+                Color previous = GUI.color;
+                GUI.color = held ? Sky : Rule;
+                GUI.DrawTexture(rect, stickDisc);
+                GUI.color = held ? ButtonHover : Ink;
+                GUI.DrawTexture(new Rect(rect.x + 2, rect.y + 2, rect.width - 4, rect.height - 4), stickDisc);
+                GUI.color = previous;
+            }
             GUI.Label(rect, text, touchLabel);
         }
 
@@ -324,6 +337,21 @@ namespace Roadster
 
         void Map(Rect area)
         {
+            if (game.InRace)
+            {
+                for (int i = 0; i < 42; i++)
+                {
+                    float angle = i * (2 * Mathf.PI / 42);
+                    Vector2 dot = area.center + new Vector2(Mathf.Cos(angle) * area.width * .37f,
+                        -Mathf.Sin(angle) * area.height * .34f);
+                    Fill(new Rect(dot.x - 2, dot.y - 2, 4, 4), Sky);
+                }
+                Vector3 p = game.Car.transform.position;
+                Vector2 racer = area.center + new Vector2((p.x + 1600) / 112 * area.width * .37f,
+                    -p.z / 70 * area.height * .34f);
+                Fill(new Rect(racer.x - 4, racer.y - 4, 8, 8), Amber);
+                return;
+            }
             if (Event.current.type == EventType.Repaint) GUI.DrawTexture(area, routeMap);
             foreach (FlightFuelStop stop in game.Network.FuelStops)
             {

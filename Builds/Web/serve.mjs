@@ -3,10 +3,14 @@ import { stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { handleRoom } from './rooms.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const port = Number(process.env.ROADSTER_PORT ?? '8080');
 const host = process.env.ROADSTER_HOST ?? '127.0.0.1';
+const lanHost = process.env.ROADSTER_LAN_HOST;
+const lanAlias = Number(process.env.ROADSTER_LAN_ALIAS_PORT || 0);
+const inviteBase = process.env.ROADSTER_INVITE_URL ?? (lanHost ? `http://${lanHost}:${port}/` : '');
 const types = {
   '.css': 'text/css; charset=utf-8',
   '.html': 'text/html; charset=utf-8',
@@ -19,7 +23,12 @@ const types = {
   '.wasm': 'application/wasm',
 };
 
-createServer(async (request, response) => {
+const serve = async (request, response) => {
+  if (request.url === '/api/room') {
+    try { await handleRoom(request, response, inviteBase); }
+    catch { if (!response.headersSent) response.writeHead(500).end(); }
+    return;
+  }
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     response.writeHead(405, { Allow: 'GET, HEAD' }).end();
     return;
@@ -31,7 +40,7 @@ createServer(async (request, response) => {
       response.writeHead(403).end();
       return;
     }
-    if (file === resolve(root, 'serve.mjs')) {
+    if (file.endsWith('.mjs')) {
       response.writeHead(404).end();
       return;
     }
@@ -64,5 +73,13 @@ createServer(async (request, response) => {
   } catch {
     response.writeHead(404).end('File not found. Build the Unity Web prototype first.');
   }
-}).listen(port, host, () => console.log(`Roadster is serving at http://${host}:${port}/`));
+};
+
+function listen(address, number) {
+  createServer(serve).listen(number, address, () => console.log(`Roadster is serving at http://${address}:${number}/`));
+}
+
+listen(host, port);
+if (lanHost && lanHost !== host) listen(lanHost, port);
+if (lanHost && lanAlias && lanAlias !== port) listen(lanHost, lanAlias);
 

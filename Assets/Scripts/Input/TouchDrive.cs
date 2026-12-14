@@ -54,15 +54,13 @@ namespace Roadster
                 float side = 10 * density;
                 Steer = new Rect(Safe.xMin + side, bottom - diameter, diameter, diameter);
                 Pedal = new Rect(Safe.xMax - side - diameter, bottom - diameter, diameter, diameter);
-                float gap = 7 * density;
-                float buttonWidth = Mathf.Clamp((Pedal.xMin - Steer.xMax - gap * 3) * .5f, 40 * density, 76 * density);
-                float buttonHeight = Mathf.Clamp(diameter * .39f, 31 * density, 45 * density);
-                float left = Safe.center.x - buttonWidth - gap * .5f;
-                float y = bottom - diameter * .5f - buttonHeight - gap * .5f;
-                TopLeft = new Rect(left, y, buttonWidth, buttonHeight);
-                TopRight = new Rect(left + buttonWidth + gap, y, buttonWidth, buttonHeight);
-                BottomLeft = new Rect(left, y + buttonHeight + gap, buttonWidth, buttonHeight);
-                BottomRight = new Rect(left + buttonWidth + gap, y + buttonHeight + gap, buttonWidth, buttonHeight);
+                float gap = 8 * density;
+                float button = Mathf.Clamp(diameter * .53f, 44 * density, 56 * density);
+                float y = Steer.yMin - button - gap;
+                TopLeft = new Rect(Steer.center.x - button * .5f, y, button, button);
+                TopRight = new Rect(Pedal.center.x - button * .5f, y, button, button);
+                BottomLeft = new Rect(Steer.xMax + gap, bottom - button, button, button);
+                BottomRight = new Rect(Pedal.xMin - gap - button, bottom - button, button, button);
             }
         }
 

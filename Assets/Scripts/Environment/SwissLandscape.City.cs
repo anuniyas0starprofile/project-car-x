@@ -105,6 +105,94 @@ namespace Roadster
             posts.Create("Park tree trunks", district, Paint("Park bark", "665247"), true);
         }
 
+        void BuildMetro()
+        {
+            var district = new GameObject("Zürich Quarter").transform;
+            district.SetParent(root, false);
+            var cream = new StageGeometry();
+            var stone = new StageGeometry();
+            var roof = new StageGeometry();
+            var glass = new StageGeometry();
+            var paving = new StageGeometry();
+            var ledges = new StageGeometry();
+            var lamps = new StageGeometry();
+            for (int row = 0; row < 2; row++)
+            for (int col = 0; col < 2; col++)
+            {
+                float centerX = AlpineNetwork.MetroWest + 50 + col * 100;
+                float centerZ = AlpineNetwork.MetroSouth + 37.5f + row * 75;
+                BlockSlab(paving, centerX, centerZ, 86, 61, .04f);
+                for (int side = -1; side <= 1; side += 2)
+                for (int i = -1; i <= 1; i++)
+                {
+                    if (row == 1 && col == 1 && side == 1 && i == 0) continue;
+                    float x = centerX + i * 27;
+                    float z = centerZ + side * 18;
+                    int stories = 3 + Mathf.Abs(i + col + side + row) * 2;
+                    CityBuilding(x, z, 22, 19, stories, side < 0 ? cream : stone, roof, glass);
+                    ledges.Box(AlpineNetwork.CityPoint(x, z) + Vector3.up * 2.9f,
+                        new Vector3(22.6f, .35f, 19.6f), Quaternion.identity);
+                    CityLamp(x, centerZ + side * 31, ledges, lamps);
+                }
+            }
+            float squareX = AlpineNetwork.MetroEast - 50, squareZ = AlpineNetwork.MetroNorth - 13;
+            ledges.Box(AlpineNetwork.CityPoint(squareX, squareZ) + Vector3.up * .36f,
+                new Vector3(9, .72f, 7), Quaternion.identity);
+            glass.Box(AlpineNetwork.CityPoint(squareX, squareZ) + Vector3.up * .75f,
+                new Vector3(8, .08f, 6), Quaternion.identity);
+            ledges.Box(AlpineNetwork.CityPoint(squareX, squareZ) + Vector3.up * 2,
+                new Vector3(1.6f, 3, 1.6f), Quaternion.identity);
+            CityCaption(district, "ZÜRICH QUARTER", AlpineNetwork.CityPoint(squareX, squareZ + 4) + Vector3.up * 1.45f,
+                Quaternion.Euler(0, 180, 0), .22f);
+            cream.Create("Metro limestone", district, Paint("Metro limestone", "B8ADA0"), true);
+            stone.Create("Metro brick", district, Paint("Metro brick", "A47261"), true);
+            roof.Create("Metro roofs", district, Paint("Metro slate", "665E60"), true);
+            glass.Create("Metro glazing and fountain", district, Paint("Metro glazing", "355969", .55f), shadows: false);
+            paving.Create("Metro sidewalks and plazas", district, Paint("Metro paving", "A69F99"), true, false);
+            ledges.Create("Metro stone details", district, Paint("Metro trim", "747C83"));
+            lamps.Create("Metro lamp glass", district, Paint("Metro lamp", "F0D494"), shadows: false);
+        }
+
+        void BuildOldTown()
+        {
+            var district = new GameObject("Lucerne Old Town").transform;
+            district.SetParent(root, false);
+            var plaster = new StageGeometry();
+            var timber = new StageGeometry();
+            var roofs = new StageGeometry();
+            var glass = new StageGeometry();
+            var paving = new StageGeometry();
+            var masonry = new StageGeometry();
+            const float west = AlpineNetwork.OldTownWest, south = AlpineNetwork.OldTownSouth;
+            for (int row = 0; row < 2; row++)
+            for (int col = 0; col < 2; col++)
+            {
+                float x = west + 39 + 78 * col, z = south + 28 + 56 * row;
+                BlockSlab(paving, x, z, 65, 43, .04f);
+                for (int i = -1; i <= 1; i++)
+                {
+                    if (row == 0 || col == 0)
+                        CityBuilding(x + 20 * i, z + 11, 15.4f, 15, 2 + Mathf.Abs(i), plaster, roofs, glass);
+                    CityBuilding(x + 20 * i, z - 12, 14, 13, 2, timber, roofs, glass);
+                }
+            }
+            Vector3 tower = AlpineNetwork.CityPoint(west + 116, south + 84);
+            masonry.Box(tower + Vector3.up * 8, new Vector3(8, 16.2f, 8), Quaternion.identity);
+            masonry.Box(tower + Vector3.up * 16, new Vector3(9, 1.3f, 9), Quaternion.identity);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                glass.Box(tower + new Vector3(0, 13.6f, side * 4), new Vector3(2.15f, 2.6f, .13f), Quaternion.identity);
+                glass.Box(tower + new Vector3(side * 4, 13.6f, 0), new Vector3(.13f, 2.6f, 2.15f), Quaternion.identity);
+            }
+            roofs.Cone(tower + Vector3.up * 16.5f, 6.4f, 5.4f, 8);
+            plaster.Create("Old town plaster", district, Paint("Lucerne plaster", "D8B995"), true);
+            timber.Create("Old town timber", district, Paint("Lucerne timber", "916D56"), true);
+            roofs.Create("Old town roofs", district, Paint("Lucerne roof tiles", "76433C"), true);
+            glass.Create("Old town windows", district, Paint("Lucerne glass", "41606C", .5f), shadows: false);
+            paving.Create("Old town cobbles", district, Paint("Lucerne cobbles", "9C9184"), true, false);
+            masonry.Create("Lucerne watchtower", district, Paint("Lucerne masonry", "B6A28A"), true);
+        }
+
         static void BlockSlab(StageGeometry mesh, float x, float z, float width, float depth, float height)
         {
             Vector3 center = AlpineNetwork.CityPoint(x, z) + Vector3.up * height;

@@ -1,0 +1,205 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using UnityEngine;
+
+namespace Roadster
+{
+    public sealed class FriendRooms : MonoBehaviour
+    {
+        [Serializable]
+        sealed class Peer
+        {
+            public string id, name, color;
+            public float x, y, z, qx, qy, qz, qw;
+        }
+
+        [Serializable]
+        sealed class RaceState
+        {
+            public string id;
+            public int lane, gate;
+            public float countdown;
+            public bool finished;
+        }
+
+        [Serializable]
+        sealed class Snapshot
+        {
+            public Peer[] peers;
+            public RaceState race;
+            public int count;
+            public float seconds;
+        }
+
+        sealed class RemoteCar
+        {
+            public Transform model;
+            public string name;
+            public Vector3 position;
+            public Quaternion orientation;
+            public int color = -1;
+            public Renderer[] shell;
+        }
+
+        static readonly string[] PaintNames = { "silver", "cyan", "red", "gold", "blue", "green" };
+        static readonly Color32[] PaintColors = { new(174, 191, 200, 255), new(35, 170, 175, 255),
+            new(198, 45, 50, 255), new(233, 171, 45, 255), new(66, 109, 203, 255), new(56, 143, 97, 255) };
+        readonly Dictionary<string, RemoteCar> cars = new();
+        readonly List<string> removed = new();
+        readonly HashSet<string> seen = new();
+        SwissPrototype game;
+        GameObject body;
+        Material paint, glass, rubber;
+        Camera view;
+        Renderer[] localShell;
+        MaterialPropertyBlock properties;
+        int chosenColor = -1;
+        float nextSend, lastReply, clockOffset;
+        public bool Connected { get; private set; }
+        public float RoomSeconds => Time.unscaledTime + clockOffset;
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        [DllImport("__Internal")] static extern void RoadsterRoomsSync(int active, float x, float y, float z,
+            float qx, float qy, float qz, float qw);
+        [DllImport("__Internal")] static extern IntPtr RoadsterRoomsReceive();
+        [DllImport("__Internal")] static extern void RoadsterRoomsFree(IntPtr buffer);
+        [DllImport("__Internal")] static extern int RoadsterRoomsColor();
+#endif
+
+        public void Configure(SwissPrototype prototype, GameObject model, Shader shader, Camera camera)
+        {
+            game = prototype;
+            body = model;
+            view = camera;
+            paint = new Material(shader) { color = new Color(.09f, .50f, .58f) };
+            glass = new Material(shader) { color = new Color(.07f, .17f, .25f) };
+            rubber = new Material(shader) { color = new Color(.055f, .06f, .071f) };
+            localShell = game.Car.transform.Find("Blender coachwork").GetComponentsInChildren<Renderer>();
+            properties = new MaterialPropertyBlock();
+#if UNITY_WEBGL && !UNITY_EDITOR
+            WebGLInput.captureAllKeyboardInput = false;
+            Application.runInBackground = true;
+#endif
+        }
+
+        void Update()
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            int localColor = Mathf.Clamp(RoadsterRoomsColor(), 0, PaintColors.Length - 1);
+            if (localColor != chosenColor)
+            {
+                chosenColor = localColor;
+                SetPaint(localShell, localColor);
+            }
+            if (Time.unscaledTime >= nextSend)
+            {
+                nextSend = Time.unscaledTime + .16f;
+                Transform car = game.Car.transform;
+                Vector3 position = car.position;
+                Quaternion rotation = car.rotation;
+                RoadsterRoomsSync(game.State == SwissPrototype.SessionState.Arrival ? 0 : 1,
+                    position.x, position.y, position.z, rotation.x, rotation.y, rotation.z, rotation.w);
+            }
+            IntPtr buffer = RoadsterRoomsReceive();
+            if (buffer != IntPtr.Zero)
+            {
+                string json = Marshal.PtrToStringUTF8(buffer);
+                RoadsterRoomsFree(buffer);
+                Apply(JsonUtility.FromJson<Snapshot>(json));
+            }
+#endif
+            if (Connected && Time.unscaledTime - lastReply > 8) Apply(new Snapshot());
+            float blend = 1 - Mathf.Exp(-12 * Time.unscaledDeltaTime);
+            foreach (RemoteCar car in cars.Values)
+            {
+                Transform model = car.model;
+                float amount = (model.position - car.position).sqrMagnitude > 1600 ? 1 : blend;
+                model.SetPositionAndRotation(Vector3.Lerp(model.position, car.position, amount),
+                    Quaternion.Slerp(model.rotation, car.orientation, amount));
+            }
+        }
+
+        void Apply(Snapshot snapshot)
+        {
+            if (snapshot == null) return;
+            lastReply = Time.unscaledTime;
+            Connected = snapshot.count > 0;
+            if (Connected) clockOffset = snapshot.seconds - Time.unscaledTime;
+            RaceState race = snapshot.race;
+            game.SetRoomRace(race?.id, race?.lane ?? 0, race?.gate ?? 0, race?.countdown ?? 0, race?.finished ?? false);
+            seen.Clear();
+            if (snapshot.peers != null)
+            foreach (Peer peer in snapshot.peers)
+            {
+                var position = new Vector3(peer.x, peer.y, peer.z);
+                var rotation = new Quaternion(peer.qx, peer.qy, peer.qz, peer.qw);
+                if (!cars.TryGetValue(peer.id, out RemoteCar car))
+                {
+                    car = new RemoteCar { model = CreateCar(peer.name, position, rotation), name = peer.name };
+                    car.shell = car.model.GetChild(0).GetComponentsInChildren<Renderer>();
+                    cars.Add(peer.id, car);
+                }
+                int color = Mathf.Max(0, Array.IndexOf(PaintNames, peer.color));
+                if (color != car.color)
+                {
+                    SetPaint(car.shell, color);
+                    car.color = color;
+                }
+                car.position = position;
+                car.orientation = rotation;
+                seen.Add(peer.id);
+            }
+            removed.Clear();
+            foreach (string id in cars.Keys) if (!seen.Contains(id)) removed.Add(id);
+            foreach (string id in removed)
+            {
+                Destroy(cars[id].model.gameObject);
+                cars.Remove(id);
+            }
+        }
+
+        void SetPaint(Renderer[] shell, int color)
+        {
+            properties.SetColor("_BaseColor", PaintColors[color]);
+            foreach (Renderer part in shell)
+                if (part.name.IndexOf("canopy", StringComparison.OrdinalIgnoreCase) < 0) part.SetPropertyBlock(properties);
+        }
+
+        Transform CreateCar(string driver, Vector3 position, Quaternion orientation)
+        {
+            var root = new GameObject("Friend car: " + driver).transform;
+            root.SetParent(transform, false);
+            root.SetPositionAndRotation(position, orientation);
+            var coachwork = Instantiate(body, root, false);
+            foreach (var part in coachwork.GetComponentsInChildren<Renderer>())
+                part.sharedMaterial = part.name.IndexOf("canopy", StringComparison.OrdinalIgnoreCase) >= 0 ? glass : paint;
+            foreach (var part in coachwork.GetComponentsInChildren<Collider>()) part.enabled = false;
+            var tires = new StageGeometry();
+            for (int side = -1; side <= 1; side += 2)
+            for (int axle = -1; axle <= 1; axle += 2)
+                tires.Box(new Vector3(side * .89f, .34f, axle * 1.31f), new Vector3(.28f, .66f, .66f), Quaternion.identity);
+            tires.Create("Friend car tires", root, rubber);
+            return root;
+        }
+
+        void OnGUI()
+        {
+            if (game.State != SwissPrototype.SessionState.Driving) return;
+            foreach (RemoteCar car in cars.Values)
+            {
+                Vector3 position = car.model.position;
+                if ((position - view.transform.position).sqrMagnitude > 10000) continue;
+                Vector3 point = view.WorldToScreenPoint(position + Vector3.up * 2.2f);
+                if (point.z > 0) GUI.Label(new Rect(point.x - 66, Screen.height - point.y - 15, 132, 24), car.name);
+            }
+        }
+
+        void OnDestroy()
+        {
+            Destroy(paint);
+            Destroy(glass);
+            Destroy(rubber);
+        }
+    }
+}

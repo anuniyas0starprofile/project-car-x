@@ -6,14 +6,18 @@ namespace Roadster
     public sealed class AlpineNetwork
     {
         public const float WaterLevel = -1.25f;
-        public const float MinX = -511, MaxX = 357, MinZ = -200, MaxZ = 310;
+        public const float MinX = -511, MaxX = 656, MinZ = -328, MaxZ = 310;
         public const float CityWest = -430, CityEast = -270, CitySouth = -85, CityNorth = 35, CityLevel = 6;
+        public const float MetroWest = 394, MetroEast = 594, MetroSouth = -56, MetroNorth = 94;
+        public const float OldTownWest = 412, OldTownEast = 568, OldTownSouth = 164, OldTownNorth = 276;
+        public static readonly Vector2 DuneCenter = new(490, -218);
+        static readonly int[] StartingRoads = { 0, 1, 2, 3, 11, 18 };
         const float CellSize = 24;
         const float RoadInfluence = 34;
         readonly Dictionary<Vector2Int, List<Section>> cells = new();
         readonly List<Section> sections = new();
         public AlpineRoute[] Roads { get; }
-        public int StartCount => 4;
+        public int StartCount => StartingRoads.Length;
         public FlightFuelStop[] FuelStops { get; }
         public Vector3[] Junctions { get; }
         public float Length { get; }
@@ -69,6 +73,20 @@ namespace Roadster
             foreach (float x in new[] { CityWest, middleX, CityEast })
             foreach (float z in new[] { CitySouth, middleZ, CityNorth })
                 junctions.Add(CityPoint(x, z));
+            var valleyNorth = new Vector3(300, 7, 24);
+            var valleySouth = new Vector3(264, 5, -124);
+            var valleyHill = new Vector3(252, 9, 69);
+            junctions.Add(valleyNorth);
+            junctions.Add(valleySouth);
+            float metroX = (MetroWest + MetroEast) * .5f, metroZ = (MetroSouth + MetroNorth) * .5f;
+            foreach (float x in new[] { MetroWest, metroX, MetroEast })
+            foreach (float z in new[] { MetroSouth, metroZ, MetroNorth })
+                junctions.Add(CityPoint(x, z));
+            float oldX = (OldTownWest + OldTownEast) * .5f, oldZ = (OldTownSouth + OldTownNorth) * .5f;
+            junctions.Add(valleyHill);
+            foreach (float x in new[] { OldTownWest, oldX, OldTownEast })
+            foreach (float z in new[] { OldTownSouth, oldZ, OldTownNorth })
+                junctions.Add(CityPoint(x, z));
             Junctions = junctions.ToArray();
             for (int i = 0; i < ring.Length; i++) ring[i] = FlattenJunctions(ring[i]);
 
@@ -94,14 +112,35 @@ namespace Roadster
                 Street("Jungfrau Road", CityEast, CitySouth, CityWest, CitySouth),
                 Street("Stationstrasse", CityEast, CityNorth, CityEast, CitySouth),
                 Street("Kirchstrasse", middleX, CityNorth, middleX, CitySouth),
-                Street("West Ring", CityWest, CityNorth, CityWest, CitySouth)
+                Street("West Ring", CityWest, CityNorth, CityWest, CitySouth),
+                Branch("Zürich Approach", valleyNorth, new(330, 6.8f, 26), CityPoint(362, metroZ),
+                    CityPoint(MetroWest, metroZ)),
+                Street("Bahnhofstrasse", MetroWest, metroZ, MetroEast, metroZ),
+                Street("Central Avenue", MetroWest, MetroNorth, MetroEast, MetroNorth),
+                Street("Lake District Avenue", MetroWest, MetroSouth, MetroEast, MetroSouth),
+                Street("West Boulevard", MetroWest, MetroSouth, MetroWest, MetroNorth),
+                Street("Tramway Street", metroX, MetroSouth, metroX, MetroNorth),
+                Street("East Boulevard", MetroEast, MetroSouth, MetroEast, MetroNorth),
+                Branch("Sandstone Trail", valleySouth, new(319, 6, -142), new(362, 7, -174), new(411, 8, -207),
+                    new(452, 10, -261), new(512, 11, -283), new(580, 9, -244), new(610, 8, -180),
+                    new(580, 7, -121), new(535, 6, -86), CityPoint(metroX, MetroSouth)),
+                Branch("Lucerne Link", CityPoint(metroX, MetroNorth), CityPoint(494, 121), CityPoint(oldX, OldTownSouth)),
+                Branch("Hill Country Road", valleyHill, new(294, 8, 96), new(337, 7, 132), new(371, 6, 181),
+                    CityPoint(392, oldZ), CityPoint(OldTownWest, oldZ)),
+                Street("Market Quay", OldTownWest, oldZ, OldTownEast, oldZ),
+                Street("Old Town North", OldTownWest, OldTownNorth, OldTownEast, OldTownNorth),
+                Street("Old Town South", OldTownWest, OldTownSouth, OldTownEast, OldTownSouth),
+                Street("Watchtower Lane", oldX, OldTownSouth, oldX, OldTownNorth),
+                Street("West Gate", OldTownWest, OldTownSouth, OldTownWest, OldTownNorth),
+                Street("East Gate", OldTownEast, OldTownSouth, OldTownEast, OldTownNorth)
             };
             FuelStops = new[]
             {
                 new FlightFuelStop(Roads[0], 4),
                 new FlightFuelStop(Roads[1], Roads[1].IndexAtDistance(37)),
                 new FlightFuelStop(Roads[2], Roads[2].IndexAtDistance(37)),
-                new FlightFuelStop(Roads[3], Roads[3].IndexAtDistance(Roads[3].Length - 27))
+                new FlightFuelStop(Roads[3], Roads[3].IndexAtDistance(Roads[3].Length - 27)),
+                new FlightFuelStop(Roads[11], Roads[11].IndexAtDistance(Roads[11].Length - 25))
             };
             foreach (var road in Roads)
             {
@@ -112,16 +151,31 @@ namespace Roadster
 
         public Pose StartPose(int index)
         {
-            AlpineRoute road = Roads[index];
-            float distance = index == 3 ? road.Length - 33 : 29;
+            AlpineRoute road = StartRoad(index);
+            float distance = index == 3 || index == 4 ? road.Length - 30 : index == 5 ? 215 : 29;
             return road.GetPose(index == 0 ? 2 : road.IndexAtDistance(distance));
         }
 
+        public AlpineRoute StartRoad(int index) => Roads[StartingRoads[index]];
+
         public static float CityDistance(float x, float z)
         {
-            float dx = Mathf.Max(0, Mathf.Max(CityWest - x, x - CityEast));
-            float dz = Mathf.Max(0, Mathf.Max(CitySouth - z, z - CityNorth));
+            return Mathf.Min(Mathf.Min(DistanceToBlock(x, z, CityWest, CityEast, CitySouth, CityNorth),
+                    DistanceToBlock(x, z, MetroWest, MetroEast, MetroSouth, MetroNorth)),
+                DistanceToBlock(x, z, OldTownWest, OldTownEast, OldTownSouth, OldTownNorth));
+        }
+
+        static float DistanceToBlock(float x, float z, float west, float east, float south, float north)
+        {
+            float dx = Mathf.Max(0, Mathf.Max(west - x, x - east));
+            float dz = Mathf.Max(0, Mathf.Max(south - z, z - north));
             return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        public static float DuneWeight(float x, float z)
+        {
+            float dx = (x - DuneCenter.x) / 146, dz = (z - DuneCenter.y) / 102;
+            return 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.66f, 1.12f, dx * dx + dz * dz));
         }
 
         public static Vector3 CityPoint(float x, float z) => new(x, CityLevel, z);

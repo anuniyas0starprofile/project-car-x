@@ -1,6 +1,6 @@
 # Roadster: World Tour
 
-A Unity 6 / URP free-drive prototype set in a compact, fictionalized version of the Bernese Alps. The 3.13 km network connects Brienz, Axalp, and Meiringen to an Interlaken district with six city streets.
+A Unity 6 / URP driving prototype set in a fictionalized Switzerland. The 6.01 km network connects the Alps, Interlaken, Zürich Quarter, Lucerne Old Town, and Sandstone Dunes. The Web build supports shared free drive and private head-to-head races.
 
 | Start | Road | What to explore |
 | --- | --- | --- |
@@ -8,8 +8,12 @@ A Unity 6 / URP free-drive prototype set in a compact, fictionalized version of 
 | **2** | Axalp Pass | A mountain climb, switchback and viewpoint pullout |
 | **3** | Meiringen Valley | A gentler valley route through meadows and past a chalet village |
 | **4** | Interlaken | Enter on the north approach, then explore the station, townhouses and the Höhematte green |
+| **5** | Zürich Quarter | City avenues, taller buildings, and the fountain square |
+| **6** | Sandstone Dunes | Drive the Sandstone Trail or leave the pavement for the dunes |
 
-The minimap uses cyan for Brienz, lavender for Axalp, green for Meiringen, and gold for Interlaken and its two approaches. Pink markers show flight fuel stops. The amber marker shows your position and its white tip shows your heading. **R** recovers to the nearest road. To choose a different starting point, pause and select **Return to Title**.
+The minimap uses cyan for Brienz, lavender for Axalp, green for Meiringen, and gold for the city and dunes network. Pink markers show flight fuel stops. The amber marker shows your position and its white tip shows your heading. **R** recovers to the nearest road. To choose a different starting point, pause and select **Return to Title**.
+
+In Zürich Quarter, follow Tramway Street north to reach the Lucerne Link and Old Town.
 
 ## Play in Unity
 
@@ -22,6 +26,8 @@ The minimap uses cyan for Brienz, lavender for Axalp, green for Meiringen, and g
 | Accelerate / steer | W / A / D or arrow keys |
 | Brake / reverse | S or Down. Hold through the stop to reverse. |
 | Rear-wheel handbrake | Hold H on the road. |
+| Power drift | While moving, hold H and W and steer with A or D. |
+| Burnout | From a stop, hold H and W. |
 | Thruster jump | Space while the wheels are on the ground. |
 | Toggle experimental flight / assisted landing | F. Leave the tunnel before taking off. |
 | Ascend / descend in flight | Q / E. Release both keys to hover. |
@@ -30,28 +36,38 @@ The minimap uses cyan for Brienz, lavender for Axalp, green for Meiringen, and g
 | Refuel the flight tank | Stop at a marked fuel bay and press G. |
 | Pause / resume | Esc or P |
 | Toggle sound | M |
+| Advance time of day / weather in solo play | T / Y. Rooms use a shared clock. |
 
 Use W/S to fly forward or backward and A/D to turn. Release the drive controls to slow into a hover. During an assisted landing, steer gently with WASD. If the HUD asks you to move over land, fly to dry ground before trying to touch down.
 
 **Experimental flight is fictional.** Sustained flight and assisted landing consume a separate tank of flight fuel in addition to drawing from the drive battery. A full tank provides about 55 seconds of stationary hover. Climbing and moving under thrust use it faster. Start landing when the HUD warns that fuel is low. At zero fuel the thrusters shut off and the car falls under gravity. **R** can recover the car to the road while preserving the tank level. Choose **Restart Route** to refill the tank and restore the battery. Jump charge refills on the ground.
 
-Each route has a signed roadside flight fuel bay. Park with the wheels down and use **G** or the **Refuel** button. Stay parked until the tank is full.
+Park at a signed flight fuel bay with the wheels down and use **G** or the **Refuel** button. Stay parked until the tank is full.
 
 Open **Settings** from the title or pause menu to adjust master, motor and thruster, alpine ambience, and background music. “Velvet Orbit” loops at a default music setting of 60%. The browser starts sound when you start a drive or open Settings. The game saves your volume preferences for the next visit.
 
-## Mobile browser controls
+## Play with friends
 
-The Web build includes two touch joysticks. Use the left stick to steer and move the right stick up to accelerate or down to brake and reverse. In flight, the right stick moves you forward or backward. Use the buttons between the sticks for jump, flight, handbrake and recovery. In flight, the jump and handbrake buttons become ascend and descend controls. A refuel button appears when you park at a fuel bay.
+1. Open **Friends & races**. Enter a driver name, pick a car color, and choose **Create room**.
+2. Share the invite link. Friends can also open the same game server and paste the room code. Once everyone has joined, pick the same starting point to meet on the road.
+3. To race, choose **Invite to race** beside another driver. Once they accept, both drivers move to the private Ridge Circuit. Pass all four checkpoints in order, then choose **Return to free drive**.
 
-**Settings → Mobile Joysticks** cycles through **Auto**, **On** and **Off**. Auto enables the layout on mobile or when the game detects touch. Choose On to show it on any screen.
+Each room supports up to 12 drivers. Friends’ cars show their names and paint colors. Their poses are synchronized, and player cars can overlap. Traffic is simulated locally. Each race is a timed duel with a server countdown and results. Rooms are held in server memory for the current play session.
 
-To open a local build on a phone, connect the phone and PC to the same Wi-Fi. Run `ipconfig` on the PC to find the Wi-Fi adapter's IPv4 address. In a new PowerShell window, set `ROADSTER_HOST` to that address and run the server on a separate port. For example, if your PC's address is `192.168.1.25`, run the following and open `http://192.168.1.25:8081/` on the phone.
+For same-Wi-Fi play, start one Node server with both local and Wi-Fi listeners. Replace the example address with your PC’s Wi-Fi IPv4 address from `ipconfig`. The PC can open **localhost:8080**, and friends can open the Wi-Fi address or use the generated invite.
 
 ```powershell
-$env:ROADSTER_HOST = '192.168.1.25'
-$env:ROADSTER_PORT = '8081'
+$env:ROADSTER_LAN_HOST = '192.168.1.25'
 node Builds/Web/serve.mjs
 ```
+
+Friends outside your network need an internet-accessible host running that same Node server. If you host behind a reverse proxy, route game assets and `/api/room` to the same server and use an HTTPS address for invites.
+
+## Mobile browser controls
+
+Turn the phone sideways before starting. The fullscreen button on the rotate screen can request a landscape lock on browsers that support it. The left joystick steers and the right controls acceleration, brake and reverse. The round action buttons sit beside the joysticks. In flight, the jump and handbrake buttons become ascend and descend. The refuel button appears when you park at a fuel bay.
+
+**Settings → Mobile Joysticks** cycles through **Auto**, **On** and **Off**. Auto enables the layout on mobile or when the game detects touch. Choose On to show it on any screen.
 
 ## Build and play in a browser
 

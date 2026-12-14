@@ -10,6 +10,7 @@ namespace Roadster
         readonly Transform root;
         readonly Shader shader;
         readonly System.Random random = new(8119);
+        public Material RoadSurface { get; private set; }
 
         sealed class PineMeshes
         {
@@ -36,6 +37,7 @@ namespace Roadster
 
         public void Generate()
         {
+            RoadSurface = Paint("Asphalt", "333A43");
             Terrain();
             Peaks();
             foreach (var road in network.Roads) Road(road);
@@ -44,6 +46,8 @@ namespace Roadster
             ScenicStops();
             BuildFuelStops();
             BuildCity();
+            BuildMetro();
+            BuildOldTown();
         }
 
         float Surface(float x, float z)
@@ -56,6 +60,9 @@ namespace Roadster
                 + Hill(x, z, 280, 89, 115, 105, 11)
                 + Hill(x, z, -225, -154, 77, 120, 24);
             float basin = Mathf.SmoothStep(-5.7f, Mathf.Max(-.9f, land), Mathf.InverseLerp(.66f, .99f, radial));
+            float dune = AlpineNetwork.DuneWeight(x, z);
+            float crest = Mathf.Sin(x * .12f + z * .031f + Mathf.Sin(z * .10f));
+            basin = Mathf.Lerp(basin, 5 + (crest * crest) * 12 + noise * 3, dune);
             basin = Mathf.SmoothStep(AlpineNetwork.CityLevel - .67f, basin,
                 Mathf.InverseLerp(8, 47, AlpineNetwork.CityDistance(x, z)));
             if (!network.Nearby(new Vector3(x, 0, z), out var road)) return basin;
@@ -76,7 +83,7 @@ namespace Roadster
 
         void Terrain()
         {
-            const int xCells = 256, zCells = 160, tile = 32;
+            const int xCells = 320, zCells = 192, tile = 32;
             const float step = 4;
             var grid = new Vector3[xCells + 1, zCells + 1];
             for (int x = 0; x <= xCells; x++)
@@ -87,17 +94,18 @@ namespace Roadster
                 grid[x, z] = new Vector3(px, Surface(px, pz), pz);
             }
             Material[] meadow = { Paint("Meadow shade", "557D51"), Paint("Meadow", "658655"),
-                Paint("Sunny meadow", "769663") };
+                Paint("Sunny meadow", "769663"), Paint("Sandstone dunes", "BD9160") };
             int[] collisionTriangles = TerrainIndices(tile);
             for (int tileX = 0; tileX < xCells; tileX += tile)
             for (int tileZ = 0; tileZ < zCells; tileZ += tile)
             {
-                var geometry = new[] { new StageGeometry(), new StageGeometry(), new StageGeometry() };
+                var geometry = new[] { new StageGeometry(), new StageGeometry(), new StageGeometry(), new StageGeometry() };
                 for (int x = tileX; x < tileX + tile; x++)
                 for (int z = tileZ; z < tileZ + tile; z++)
                 {
-                    float noise = Mathf.PerlinNoise((x - (xCells - 192)) * .18f + 5, z * .18f + 12);
+                    float noise = Mathf.PerlinNoise((x - 64) * .18f + 5, z * .18f + 12);
                     int shade = noise < .43f ? 0 : noise < .58f ? 1 : 2;
+                    if (AlpineNetwork.DuneWeight(grid[x, z].x, grid[x, z].z) > .3f) shade = 3;
                     geometry[shade].Quad(grid[x, z], grid[x, z + 1], grid[x + 1, z + 1], grid[x + 1, z]);
                 }
                 for (int i = 0; i < meadow.Length; i++)
@@ -157,6 +165,7 @@ namespace Roadster
                 float distance = 402 + 84 * Next();
                 float east = Mathf.Cos(angle);
                 distance += Mathf.Max(0, -east - .3f) * 300;
+                distance += Mathf.Max(0, east - .28f) * 430;
                 var origin = new Vector3(east * distance, -11, Mathf.Sin(angle) * distance);
                 float span = 64 + 76 * Next();
                 float altitude = 92 + 104 * Next();
@@ -283,7 +292,7 @@ namespace Roadster
                 if (i % 3 == 0)
                     tunnelLight.Box(Edge(route, i, 0, 4.49f), new Vector3(1.3f, .12f, .36f), pose.rotation);
             }
-            asphalt.Create("Driveable asphalt", root, Paint("Asphalt", "333A43"), true);
+            asphalt.Create("Driveable asphalt", root, RoadSurface, true);
             shoulder.Create(route.IsUrban ? "City sidewalks" : "Road shoulders", root,
                 route.IsUrban ? Paint("Paving stone", "A9A3A0") : Paint("Shoulder", "7F7F72"), true);
             white.Create("Edge lines and bollards", root, Paint("Porcelain", "D7E2E4"), shadows: false);
@@ -340,7 +349,7 @@ namespace Roadster
             for (int i = 0; i < 1950; i++)
             {
                 float x = Mathf.Lerp(-273, AlpineNetwork.MaxX + 18, Next());
-                float z = Mathf.Lerp(AlpineNetwork.MinZ - 12, AlpineNetwork.MaxZ + 24, Next());
+                float z = Mathf.Lerp(-212, AlpineNetwork.MaxZ + 24, Next());
                 float y = Surface(x, z);
                 bool nearRoad = network.Nearby(new Vector3(x, 0, z), out var hit) && hit.Distance < 9;
                 bool village = x > 124 && x < 150 && z > -31 && z < 24;
@@ -485,6 +494,10 @@ namespace Roadster
                 exit.rotation *= Quaternion.Euler(0, 180, 0);
                 RouteSign(exit, "Brienz", blue);
             }
+            RouteSign(network.Roads[11].GetPose(network.Roads[11].IndexAtDistance(29)), "Zürich Quarter", blue);
+            RouteSign(network.Roads[18].GetPose(network.Roads[18].IndexAtDistance(128)), "Sandstone Dunes", blue);
+            RouteSign(network.Roads[19].GetPose(network.Roads[19].IndexAtDistance(15)), "Lucerne Old Town", blue);
+            RouteSign(network.Roads[20].GetPose(network.Roads[20].IndexAtDistance(40)), "Lucerne Old Town", blue);
 
             var pass = network.Roads[1];
             int lookout = 0;

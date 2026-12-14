@@ -6,6 +6,7 @@
     <title>Unity Web Player | ROADSTER WORLD TOUR</title>
     <link rel="shortcut icon" href="TemplateData/favicon.ico">
     <link rel="stylesheet" href="TemplateData/style.css">
+    <script src="roadster-browser.js" defer></script>
   </head>
   <body>
     <div id="unity-container" class="unity-desktop">
@@ -98,7 +99,7 @@
       // JS_FileSystem_Sync() behavior, but in future Unity version, this will be
       // expected to change.
 
-      if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+      if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
         // Mobile device style: fill the whole browser client area with the game canvas:
 
         var meta = document.createElement('meta');
@@ -124,7 +125,10 @@
 
       var script = document.createElement("script");
       script.src = loaderUrl;
-      script.onload = () => {
+      script.onload = async () => {
+        const landscape = matchMedia('(orientation: landscape)');
+        if (canvas.classList.contains('unity-mobile') && !landscape.matches)
+          await new Promise(resolve => landscape.addEventListener('change', resolve, { once: true }));
         const loadingContainer = document.querySelector("#unity-loading-container");
         const progressBarFull = document.querySelector("#unity-progress-bar-full");
 

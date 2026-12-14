@@ -16,15 +16,25 @@ namespace Roadster
         float nextRoadReadout;
         SessionState audioReturnState;
         bool refueling;
+        InvitationTrack track;
+        string raceId;
+        Pose raceReturn;
+        int raceLane, raceGates;
+        float raceCountdown;
+        bool raceFinished;
 
         public RoadVehicle Car => car;
         public FlightRig Flight { get; private set; }
         public TourAudio Audio { get; private set; }
+        public WorldConditions Conditions { get; private set; }
         public TouchDrive Touch => input.Touch;
         public AlpineNetwork Network => network;
         public string CurrentRoad { get; private set; }
         public string CameraView => chase.ViewName;
         public SessionState State { get; private set; }
+        public bool InRace => !string.IsNullOrEmpty(raceId);
+        public string RaceCaption => raceFinished ? "Finished · Results in Friends" : raceCountdown > 0
+            ? "Start in " + Mathf.CeilToInt(raceCountdown) : $"Ridge Circuit · Checkpoint {raceGates + 1}/4";
         public FuelService FuelStatus { get; private set; }
         public enum SessionState { Arrival, Driving, Paused, AudioSettings }
         public enum FuelService { Away, Park, Ready, Refueling, Full }
@@ -40,7 +50,7 @@ namespace Roadster
         {
             Application.targetFrameRate = 60;
             Time.timeScale = 1;
-            RenderSettings.skybox = alpineSky;
+            RenderSettings.skybox = new Material(alpineSky);
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(.64f, .77f, .86f);
             RenderSettings.ambientEquatorColor = new Color(.55f, .63f, .66f);
@@ -51,7 +61,8 @@ namespace Roadster
             RenderSettings.fogColor = new Color(.61f, .76f, .85f);
 
             network = new AlpineNetwork();
-            new SwissLandscape(network, transform, surfaceShader).Generate();
+            var landscape = new SwissLandscape(network, transform, surfaceShader);
+            landscape.Generate();
             input = gameObject.AddComponent<DriveInput>();
             CurrentRoad = network.Roads[0].Name;
             car = RoadsterAssembler.Create(transform, bodyModel, surfaceShader, input, StartPose());
@@ -76,6 +87,12 @@ namespace Roadster
             light.shadowNormalBias = .3f;
             light.transform.rotation = Quaternion.Euler(29, -43, 0);
             RenderSettings.sun = light;
+            var rooms = gameObject.AddComponent<FriendRooms>();
+            rooms.Configure(this, bodyModel, surfaceShader, camera);
+            Conditions = gameObject.AddComponent<WorldConditions>();
+            Conditions.Configure(rooms, light, camera, landscape.RoadSurface, surfaceShader);
+            Conditions.FollowCar(car.transform);
+            gameObject.AddComponent<StreetLife>().Configure(this, surfaceShader);
 
             Audio = gameObject.AddComponent<TourAudio>();
             Audio.Configure(this);
@@ -107,6 +124,8 @@ namespace Roadster
                     else if (Input.GetKeyDown(KeyCode.Alpha2)) StartRoute(1);
                     else if (Input.GetKeyDown(KeyCode.Alpha3)) StartRoute(2);
                     else if (Input.GetKeyDown(KeyCode.Alpha4)) StartRoute(3);
+                    else if (Input.GetKeyDown(KeyCode.Alpha5)) StartRoute(4);
+                    else if (Input.GetKeyDown(KeyCode.Alpha6)) StartRoute(5);
                     else if (Input.GetKeyDown(KeyCode.Return)) StartRoute(0);
                 }
                 else if (State == SessionState.Paused && Input.GetKeyDown(KeyCode.Return)) Begin();
@@ -114,6 +133,12 @@ namespace Roadster
             }
 
             if (input.CameraPressed) ChangeCamera();
+            if (InRace)
+            {
+                if (input.ResetPressed || InvitationTrack.Outside(car.transform.position)) Recover(track.Spawn(raceLane, raceGates));
+                CurrentRoad = "Private Ridge Circuit";
+                return;
+            }
             Vector3 position = car.transform.position;
             if (input.ResetPressed || position.y < AlpineNetwork.WaterLevel - 2 ||
                 AlpineNetwork.Outside(position, 12))
@@ -191,6 +216,35 @@ namespace Roadster
         }
 
         public void ChangeCamera() => chase.Cycle();
+
+        public void SetRoomRace(string id, int lane, int gates, float countdown, bool finished)
+        {
+            if (string.IsNullOrEmpty(id))
+            {
+                if (!InRace) return;
+                track.SetVisible(false);
+                raceId = null;
+                input.FlightAllowed = true;
+                Recover(raceReturn);
+                Begin();
+                return;
+            }
+            raceLane = lane;
+            raceGates = gates;
+            raceCountdown = countdown;
+            raceFinished = finished;
+            if (id != raceId)
+            {
+                raceReturn = new Pose(car.transform.position, car.transform.rotation);
+                raceId = id;
+                track ??= new InvitationTrack(transform, surfaceShader);
+                track.SetVisible(true);
+                input.FlightAllowed = false;
+                Recover(track.Spawn(raceLane, 0));
+                Begin();
+            }
+            input.Locked = State != SessionState.Driving || raceCountdown > 0;
+        }
         public void Begin()
         {
             Audio.Enable();
@@ -218,14 +272,21 @@ namespace Roadster
 
         public void Restart()
         {
+            if (InRace)
+            {
+                Recover(track.Spawn(raceLane, raceGates));
+                Begin();
+                return;
+            }
             Recover(StartPose());
-            CurrentRoad = network.Roads[startRoad].Name;
+            CurrentRoad = network.StartRoad(startRoad).Name;
             nextRoadReadout = 0;
             car.Recharge();
             Begin();
         }
         public void ReturnToTitle()
         {
+            if (InRace) { Begin(); return; }
             Recover(StartPose());
             car.Recharge();
             SetState(SessionState.Arrival);
@@ -234,7 +295,7 @@ namespace Roadster
         void SetState(SessionState next)
         {
             State = next;
-            input.Locked = next != SessionState.Driving;
+            input.Locked = next != SessionState.Driving || InRace && raceCountdown > 0;
             bool paused = next == SessionState.Paused ||
                 next == SessionState.AudioSettings && audioReturnState == SessionState.Paused;
             Time.timeScale = paused ? 0 : 1;

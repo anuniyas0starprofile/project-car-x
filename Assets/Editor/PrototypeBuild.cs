@@ -121,7 +121,15 @@ namespace RoadsterEditor
                 throw new InvalidOperationException("The default Web template's mobile canvas setup has changed.");
             page = page.Replace(mobileSetup,
                 mobileSetup + "\n        canvas.style.touchAction = 'none';\n        config.devicePixelRatio = 1;");
+            page = page.Replace("if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent))",
+                "if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))");
+            page = page.Replace("script.onload = () => {",
+                "script.onload = async () => {\n        const landscape = matchMedia('(orientation: landscape)');\n" +
+                "        if (canvas.classList.contains('unity-mobile') && !landscape.matches)\n" +
+                "          await new Promise(resolve => landscape.addEventListener('change', resolve, { once: true }));");
+            page = page.Replace("</head>", "  <script src=\"roadster-browser.js\" defer></script>\n  </head>");
             File.WriteAllText(path, page);
+            File.Copy("Assets/Plugins/RoadsterWeb/Browser.js.txt", Path.Combine(outputPath, "roadster-browser.js"), true);
         }
     }
 }
