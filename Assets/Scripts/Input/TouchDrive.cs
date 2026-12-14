@@ -7,7 +7,7 @@ namespace Roadster
     {
         const string PreferenceKey = "Roadster.TouchControls";
         const int MouseId = -1;
-        enum Control { Steer, Pedal, Jump, Flight, Handbrake, Recover, Ascent, Descent }
+        enum Control { Steer, Accelerate, Brake, Jump, Flight, Handbrake, Recover, Ascent, Descent }
         public enum Preference { Auto, On, Off }
 
         readonly Dictionary<int, Control> contacts = new();
@@ -18,7 +18,9 @@ namespace Roadster
         public bool Active => Mode == Preference.On || Mode == Preference.Auto &&
             (seenTouch || Application.isMobilePlatform || SystemInfo.deviceType == DeviceType.Handheld);
         public Layout Controls { get; private set; }
-        public float Pedal { get; private set; }
+        public float Pedal => Braking ? -1 : Accelerating ? 1 : 0;
+        public bool Accelerating { get; private set; }
+        public bool Braking { get; private set; }
         public float Steering { get; private set; }
         public float Elevation { get; private set; }
         public bool Handbrake { get; private set; }
@@ -31,9 +33,10 @@ namespace Roadster
             get
             {
 #if UNITY_ANDROID && !UNITY_EDITOR
-                // Keep the existing proportions in density-independent phone coordinates.
                 float shortSide = Mathf.Min(Screen.safeArea.width, Screen.safeArea.height);
                 return Mathf.Clamp(shortSide / 400f, 1f, Mathf.Max(1f, Screen.dpi / 160f));
+#elif UNITY_WEBGL && !UNITY_EDITOR
+                return Mathf.Clamp(Mathf.Min(Screen.safeArea.width, Screen.safeArea.height) / 400f, 1f, 1.8f);
 #else
                 return 1f;
 #endif
@@ -42,8 +45,7 @@ namespace Roadster
 
         public readonly struct Layout
         {
-            public readonly Rect Safe, Steer, Pedal, TopLeft, TopRight, BottomLeft, BottomRight;
-            public float Top => Steer.yMin - 12;
+            public readonly Rect Safe, Steer, Accelerate, Brake, Jump, Flight, Handbrake, Recover;
 
             public Layout(Rect screen)
             {
@@ -52,15 +54,16 @@ namespace Roadster
                 float diameter = Mathf.Clamp(Mathf.Min(Safe.width, Safe.height) * .26f, 74 * density, 136 * density);
                 float bottom = Safe.yMax - 12 * density;
                 float side = 10 * density;
-                Steer = new Rect(Safe.xMin + side, bottom - diameter, diameter, diameter);
-                Pedal = new Rect(Safe.xMax - side - diameter, bottom - diameter, diameter, diameter);
+                Steer = new Rect(Safe.xMax - side - diameter, bottom - diameter, diameter, diameter);
                 float gap = 8 * density;
                 float button = Mathf.Clamp(diameter * .53f, 44 * density, 56 * density);
-                float y = Steer.yMin - button - gap;
-                TopLeft = new Rect(Steer.center.x - button * .5f, y, button, button);
-                TopRight = new Rect(Pedal.center.x - button * .5f, y, button, button);
-                BottomLeft = new Rect(Steer.xMax + gap, bottom - button, button, button);
-                BottomRight = new Rect(Pedal.xMin - gap - button, bottom - button, button, button);
+                float pedal = Mathf.Max(button + 8 * density, diameter * .62f);
+                Brake = new Rect(Safe.xMin + side, bottom - pedal, pedal, pedal);
+                Accelerate = new Rect(Brake.xMax + gap, bottom - pedal - 15 * density, pedal, pedal);
+                Handbrake = new Rect(Steer.xMin - gap - button, bottom - button, button, button);
+                Jump = new Rect(Steer.xMax - button, Steer.yMin - gap - button, button, button);
+                Flight = new Rect(Jump.xMin - gap - button, Jump.y, button, button);
+                Recover = new Rect(Safe.xMax - side - button, Safe.yMin + side, button, button);
             }
         }
 
@@ -78,8 +81,8 @@ namespace Roadster
             if (count == 0 && hadTouches) contacts.Clear();
             hadTouches = count > 0;
             Controls = new Layout(Screen.safeArea);
-            Pedal = Steering = Elevation = 0;
-            Jump = Flight = Recover = Handbrake = false;
+            Steering = Elevation = 0;
+            Accelerating = Braking = Jump = Flight = Recover = Handbrake = false;
             if (locked || !Active)
             {
                 contacts.Clear();
@@ -119,11 +122,12 @@ namespace Roadster
         {
             Control control;
             if (Controls.Steer.Contains(position)) control = Control.Steer;
-            else if (Controls.Pedal.Contains(position)) control = Control.Pedal;
-            else if (Controls.TopLeft.Contains(position)) control = flightControls ? Control.Ascent : Control.Jump;
-            else if (Controls.TopRight.Contains(position)) control = Control.Flight;
-            else if (Controls.BottomLeft.Contains(position)) control = flightControls ? Control.Descent : Control.Handbrake;
-            else if (Controls.BottomRight.Contains(position)) control = Control.Recover;
+            else if (Controls.Accelerate.Contains(position)) control = Control.Accelerate;
+            else if (Controls.Brake.Contains(position)) control = Control.Brake;
+            else if (Controls.Jump.Contains(position)) control = flightControls ? Control.Ascent : Control.Jump;
+            else if (Controls.Flight.Contains(position)) control = Control.Flight;
+            else if (Controls.Handbrake.Contains(position)) control = flightControls ? Control.Descent : Control.Handbrake;
+            else if (Controls.Recover.Contains(position)) control = Control.Recover;
             else return;
             if (contacts.ContainsValue(control)) return;
             contacts[id] = control;
@@ -138,7 +142,8 @@ namespace Roadster
             switch (control)
             {
                 case Control.Steer: Steering = Axis((position.x - Controls.Steer.center.x) / (Controls.Steer.width * .38f)); break;
-                case Control.Pedal: Pedal = Axis((Controls.Pedal.center.y - position.y) / (Controls.Pedal.height * .38f)); break;
+                case Control.Accelerate: Accelerating = true; break;
+                case Control.Brake: Braking = true; break;
                 case Control.Ascent: Elevation = Mathf.Min(1, Elevation + 1); break;
                 case Control.Descent: Elevation = Mathf.Max(-1, Elevation - 1); break;
                 case Control.Handbrake: Handbrake = true; break;

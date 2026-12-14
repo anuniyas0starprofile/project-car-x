@@ -26,6 +26,7 @@ namespace Roadster
         public RoadVehicle Car => car;
         public FlightRig Flight { get; private set; }
         public TourAudio Audio { get; private set; }
+        public PedestrianLife People { get; private set; }
         public WorldConditions Conditions { get; private set; }
         public TouchDrive Touch => input.Touch;
         public AlpineNetwork Network => network;
@@ -92,10 +93,14 @@ namespace Roadster
             Conditions = gameObject.AddComponent<WorldConditions>();
             Conditions.Configure(rooms, light, camera, landscape.RoadSurface, surfaceShader);
             Conditions.FollowCar(car.transform);
-            gameObject.AddComponent<StreetLife>().Configure(this, surfaceShader);
+            var streets = gameObject.AddComponent<StreetLife>();
+            streets.Configure(this, surfaceShader);
 
             Audio = gameObject.AddComponent<TourAudio>();
             Audio.Configure(this);
+            People = gameObject.AddComponent<PedestrianLife>();
+            People.Configure(this, streets, surfaceShader);
+            streets.BindPedestrians(People);
             gameObject.AddComponent<TourHud>().Configure(this);
             SetState(SessionState.Arrival);
 #if UNITY_WEBGL && !UNITY_EDITOR

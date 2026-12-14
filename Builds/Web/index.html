@@ -109,7 +109,6 @@
         document.querySelector("#unity-container").className = "unity-mobile";
         canvas.className = "unity-mobile";
         canvas.style.touchAction = 'none';
-        config.devicePixelRatio = 1;
 
         // To lower canvas resolution on mobile devices to gain some
         // performance, uncomment the following line:
@@ -127,8 +126,11 @@
       script.src = loaderUrl;
       script.onload = async () => {
         const landscape = matchMedia('(orientation: landscape)');
-        if (canvas.classList.contains('unity-mobile') && !landscape.matches)
-          await new Promise(resolve => landscape.addEventListener('change', resolve, { once: true }));
+        if (canvas.classList.contains('unity-mobile')) {
+          if (!landscape.matches) await new Promise(resolve => landscape.addEventListener('change', resolve, { once: true }));
+          const pixels = Math.max(1, canvas.clientWidth * canvas.clientHeight);
+          config.devicePixelRatio = Math.max(1, Math.min(window.devicePixelRatio || 1, 1.6, Math.sqrt(1500000 / pixels)));
+        }
         const loadingContainer = document.querySelector("#unity-loading-container");
         const progressBarFull = document.querySelector("#unity-progress-bar-full");
 

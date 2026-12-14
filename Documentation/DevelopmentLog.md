@@ -89,3 +89,19 @@
 
 - Added a hosted Node service configuration, a health endpoint, and canonical public invite support. The server serves the Web player and room API under the same origin. Precompressed WebAssembly retains its gzip encoding through the tested HTTPS tunnel.
 - Verified a public Cloudflare HTTPS tunnel in two Chrome clients. One player created a room, shared its public invite, and the other joined. Both clients saw the other driver's car and entered an invitation-only race, then returned to free drive. The temporary public link depends on the local server and tunnel running. The Render configuration is ready for a persistent deployment.
+
+## Pedestrian realism
+
+- Replaced the primitive walkers with six rigged, textured characters. The shared animator has idle, walk, run, phone, conversation, sitting and startled run motions. The project credits the CC0 source in the [pedestrian asset notes](PedestrianAssets.md).
+- Added footpaths in Interlaken, Zürich Quarter and Lucerne Old Town, with eight signal-controlled crossings per city, activity stops, benches and a small Axalp lookout population. Pedestrians wait for walk signals and check for approaching traffic. Road traffic yields to an occupied crossing. The crowd setting controls a bounded pool, and the characters use three LODs and nearby spatial footsteps.
+- The Unity validation checked all six imported rigs and 972 destination pairs. Desktop Chrome showed pedestrians moving near the Interlaken station and exercised the new density control. Physical-phone performance, every conversation and seating pose, and close vehicle avoidance still require targeted playtesting.
+
+## Development Prompt 3
+
+- Completed the [Phase A inspection](DevelopmentPrompt3Audit.md) and reproduced seven overlapping road-surface samples and missing alpine tree collisions in Unity. The report records the findings in the order of the remaining phases.
+
+## Revised mobile touch layout and clarity
+
+- Added a right steering stick, separate left accelerator and service brake, top-right Reset and a compact bottom mode display. The jump, flight and independent handbrake stay beside the steering control.
+- The phone Web canvas can render at up to 1.6 times its CSS resolution with a 1.5-million-pixel cap. Adaptive rendering still lowers the 3D resolution when needed.
+- Chrome phone emulation waited for landscape and rendered a 1350 × 624 canvas at 844 × 390 CSS pixels. The input test confirmed acceleration, simultaneous right steering and acceleration, brake-to-reverse behavior, flight and reset. Physical-device performance remains unmeasured.

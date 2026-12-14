@@ -118,7 +118,7 @@ namespace Roadster
             Fill(new Rect(x + 26, y + 496, 410, 1), Rule);
             if (game.Touch.Active)
             {
-                Label("LEFT STICK  STEER    RIGHT STICK  DRIVE", x + 26, y + 502, 416, 20, small);
+                Label("RIGHT STICK  STEER    LEFT BUTTONS  DRIVE / BRAKE", x + 26, y + 502, 416, 20, small);
                 Label("STOP AT A FLIGHT FUEL BAY TO REFUEL", x + 26, y + 524, 416, 20, small);
             }
             else
@@ -221,8 +221,9 @@ namespace Roadster
             float rightEdge = safe.xMax - 12;
             Panel(new Rect(x, y, 228, 46));
             Label(game.CurrentRoad, x + 10, y + 3, 210, 40, routeTitle);
-            if (interactive && Action("PAUSE", new Rect(rightEdge - 78, y, 78, 42))) game.Pause();
-            if (interactive && Action("VIEW", new Rect(rightEdge - 162, y, 76, 42), false)) game.ChangeCamera();
+            float resetLeft = Logical(pad.Recover).xMin;
+            if (interactive && Action("PAUSE", new Rect(resetLeft - 81, y, 72, 42))) game.Pause();
+            if (interactive && Action("VIEW", new Rect(resetLeft - 152, y, 64, 42), false)) game.ChangeCamera();
 
             var flight = game.Flight;
             float dash = y + 54;
@@ -240,15 +241,15 @@ namespace Roadster
             Map(new Rect(rightEdge - 154, dash + 30, 141, 82));
 
             if (!interactive) return;
-            float deck = pad.Top / scale;
-            float statusWidth = Mathf.Min(364, safe.width - 26);
+            float statusWidth = Mathf.Clamp(Logical(pad.Handbrake).xMin - Logical(pad.Accelerate).xMax - 16, 118, 235);
             float center = safe.center.x - statusWidth * .5f;
-            Panel(new Rect(center, deck - 43, statusWidth, 37));
+            float modeY = safe.yMax - 36;
+            Panel(new Rect(center, modeY, statusWidth, 27));
             string status = flight.Mode switch
             {
-                FlightRig.DriveMode.Unpowered => "THRUST LOST · RECOVER TO ROAD",
-                FlightRig.DriveMode.Experimental => flight.Fuel <= .2f ? "LOW FLIGHT FUEL · LAND"
-                    : $"FLIGHT  ·  {flight.HeightAboveGround:F1} M ABOVE SURFACE",
+                FlightRig.DriveMode.Unpowered => "THRUST LOST · RESET",
+                FlightRig.DriveMode.Experimental => flight.Fuel <= .2f ? "LOW FUEL · LAND"
+                    : $"FLIGHT · {flight.HeightAboveGround:F1} M",
                 FlightRig.DriveMode.Landing => "LANDING ASSIST",
                 FlightRig.DriveMode.Jump => "THRUSTER JUMP",
                 _ => game.FuelStatus switch
@@ -262,19 +263,22 @@ namespace Roadster
             if (game.InRace) status = game.RaceCaption;
             if (game.FuelStatus == SwissPrototype.FuelService.Ready)
             {
-                if (Action("REFUEL FLIGHT TANK", new Rect(center, deck - 43, statusWidth, 37)))
+                if (Action("REFUEL", new Rect(center, modeY - 5, statusWidth, 34)))
                     game.StartRefueling();
             }
-            else Label(flight.Notice ?? status, center + 10, deck - 41, statusWidth - 20, 33, fuelStyle);
+            else Label(status, center + 6, modeY + 1, statusWidth - 12, 25, fuelStyle);
+            if (!string.IsNullOrEmpty(flight.Notice))
+                Label(flight.Notice, center - 32, modeY - 29, statusWidth + 64, 23, warning);
 
             DrawStick(pad.Steer, new Vector2(game.Touch.Steering, 0), "STEER");
-            DrawStick(pad.Pedal, new Vector2(0, -game.Touch.Pedal), "DRIVE");
+            TouchButton(pad.Accelerate, "GO", game.Touch.Accelerating);
+            TouchButton(pad.Brake, "BRAKE", game.Touch.Braking);
             bool sustained = flight.Mode is FlightRig.DriveMode.Experimental or FlightRig.DriveMode.Landing;
-            TouchButton(pad.TopLeft, sustained ? "UP" : "JUMP", sustained && game.Touch.Elevation > 0);
-            TouchButton(pad.TopRight, flight.Mode == FlightRig.DriveMode.Landing ? "HOVER" : sustained ? "LAND" : "FLIGHT", false);
-            TouchButton(pad.BottomLeft, sustained ? "DOWN" : "BRAKE",
+            TouchButton(pad.Jump, sustained ? "UP" : "JUMP", sustained && game.Touch.Elevation > 0);
+            TouchButton(pad.Flight, flight.Mode == FlightRig.DriveMode.Landing ? "HOVER" : sustained ? "LAND" : "FLIGHT", false);
+            TouchButton(pad.Handbrake, sustained ? "DOWN" : "H BRAKE",
                 sustained ? game.Touch.Elevation < 0 : game.Touch.Handbrake);
-            TouchButton(pad.BottomRight, "RESET", false);
+            TouchButton(pad.Recover, "RESET", false);
         }
 
         Rect Logical(Rect screen) => new(screen.x / scale, screen.y / scale, screen.width / scale, screen.height / scale);
@@ -432,8 +436,8 @@ namespace Roadster
         {
             Fill(new Rect(0, 0, width, height), new Color(0, .03f, .06f, .60f));
             float x = (width - 428) * .5f;
-            float y = (height - 493) * .5f;
-            Panel(new Rect(x, y, 428, 493));
+            float y = (height - 523) * .5f;
+            Panel(new Rect(x, y, 428, 523));
             Label("Settings", x + 26, y + 23, 376, 36, heading);
             game.Audio.Master = Volume("MASTER VOLUME", game.Audio.Master, x + 26, y + 76);
             game.Audio.Vehicle = Volume("MOTOR AND THRUSTERS", game.Audio.Vehicle, x + 26, y + 143);
@@ -442,9 +446,12 @@ namespace Roadster
             Label("MOBILE JOYSTICKS", x + 26, y + 349, 229, 38, small);
             if (Action(game.Touch.Mode.ToString().ToUpperInvariant(), new Rect(x + 269, y + 349, 133, 38), false))
                 game.Touch.SetMode((TouchDrive.Preference)(((int)game.Touch.Mode + 1) % 3));
-            if (Action(game.Audio.Muted ? "UNMUTE" : "MUTE ALL", new Rect(x + 26, y + 418, 176, 43), false))
+            Label("PEDESTRIAN DENSITY", x + 26, y + 397, 229, 38, small);
+            if (Action(game.People.Population.ToString().ToUpperInvariant(), new Rect(x + 269, y + 397, 133, 38), false))
+                game.People.CycleDensity();
+            if (Action(game.Audio.Muted ? "UNMUTE" : "MUTE ALL", new Rect(x + 26, y + 455, 176, 43), false))
                 game.Audio.ToggleMute();
-            if (Action("DONE", new Rect(x + 225, y + 418, 177, 43))) game.CloseAudioSettings();
+            if (Action("DONE", new Rect(x + 225, y + 455, 177, 43))) game.CloseAudioSettings();
         }
 
         float Volume(string name, float current, float x, float y)

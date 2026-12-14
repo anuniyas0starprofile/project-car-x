@@ -1,0 +1,27 @@
+# Development Prompt 3 · Phase A audit
+
+The playable Unity project has one scene, `Assets/Scenes/Switzerland/Brienz.unity`. `SwissPrototype` assembles the player car, Swiss landscape, HUD, AI and room client at runtime. The project uses a Blender coachwork FBX and generated landscape meshes. Keep the existing scene and normal Unity, Android and Web build entry points.
+
+| Priority | Finding | Evidence and next phase |
+| --- | --- | --- |
+| High | Arrival is a route picker, with no separate home, map, garage or multiplayer entry. | `TourHud.Arrival` draws six routes and Settings. The chase camera is static before driving, and Web multiplayer lives in a separate HTML disclosure. Phase B should retain every start route and existing keyboard and touch input, while introducing the requested navigation and car presentation. |
+| High | Online rooms support private join codes, direct invitations and one isolated two-driver race. | `Builds/Web/rooms.mjs` keeps rooms in memory and checks four ordered gate regions against published poses. It has no public listing, host or ready roster, race presets, laps, or organizer countdown. The two-client HTTPS test covered invites, shared driving and leaving the private race. Phase C should extend the working protocol and enforce rules on the server. |
+| Critical | Several obvious obstacles are visual-only. | In `SwissLandscape.TreesAndVillage`, grouped alpine pine trunks are created without colliders. Interlaken street ironwork has no collider while park tree trunks and building walls do. `StreetLife.MakeVehicle` creates renderers only, and `FriendRooms.CreateCar` disables colliders on its remote ghosts. Phase D needs simple collision proxies and checks that recovery clears them. |
+| Critical | Road continuity still needs a whole-network collision sweep. | `SwissLandscape.Road` generates collidable asphalt and shoulders from route ribbons, suppressing some surfaces or paint around junctions. City roads, joins, bridge transitions and asphalt overlap all require physical probes at both lanes and the shoulder, plus a drive through affected joins. Inspect grade discontinuities and terrain or building hits before changing road coordinates. |
+| High | Core vehicle systems already work, with gaps in visual detail and surface response. | `RoadsterAssembler` uses continuous rigidbody collision, compound shell colliders, four wheel colliders and brake lamps. `RoadVehicle` owns torque, grip, braking, drift and burnout. `FlightRig` owns fuel and flight. Rain currently changes pavement appearance and lighting without changing the grip curve. Phase E should retain these controls while updating the art and measurable handling. |
+| High | Ground traffic has basic following and needs a proper road graph. | `StreetLife` runs 30 three-category agents, follows one outgoing endpoint match, and slows for vehicles ahead and the local driver. It lacks signal coordination, route planning, lane changes and passenger stops. Phase F should use graph transitions, pooled local traffic and scheduled stops. |
+| High | Pedestrian signals and vehicle junction control are separate concerns. | The pedestrian upgrade adds curb routes and walk/wait windows. Vehicle intersections currently have no red/yellow/green controller or shared reservation. Phase G should coordinate the two systems and verify clearance when signals change. |
+| Medium | City lamps are meshes, while scene lighting follows a time cycle. | City lamps use static materials. `WorldConditions` transitions sun and fog, adds local rain, and enables one headlight spot. Phase H needs visibility at night with a capped budget for local lights and timed emission. |
+| Medium | Environment and performance have a baseline to preserve. | Terrain collision is tiled, pine groves already use LOD, and `WebRenderBudget` adjusts the rendering load. Most city blocks use procedurally repeated modules. Phase I can vary silhouettes and facade modules. Phase J should compare load bytes, frame times, physics behavior, touch controls and multiplayer with the shipping Web build. |
+
+## Unity and browser baseline
+
+The Unity audit sampled each of the 27 roads at five points across each segment. 13,798 of 13,805 probes hit asphalt within 0.18 m of its authored elevation. All 36 junction centres passed. The highest surface offset among passing points was 0.147 m.
+
+- On Axalp Pass, segments 155, 156 and 160 hit the viewpoint pullout at the left edge. The pullout overlaps the road by a few centimetres of elevation. Inspect the shared edge stitching in Phase D.
+- On Sandstone Trail, four probes on segments 258–260 hit a raised Zürich sidewalk where the trail joins Lake District Avenue. Trim or ramp that curb around the approach before adjusting the vehicle's suspension.
+- All 70 alpine pine-grove trunk render meshes lack colliders. This verifies the missing collision setup exposed by the source inspection.
+
+Chrome rendered the road and HUD and showed differently dressed pedestrians moving along Höheweg in Interlaken. It also loaded Zürich Approach and changed the crowd density through the Settings panel. Desktop headless Chrome used software WebGL. The median animation-frame interval was 317 ms in Interlaken and 350 ms at Zürich Approach. A hardware-accelerated desktop and phone are still needed to establish real-device performance.
+
+Reproduce the pavement scan in the Unity Editor with **Roadster → Audit Swiss Road Collisions**.

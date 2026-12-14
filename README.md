@@ -71,7 +71,9 @@ For a persistent address, deploy the included `render.yaml` from this repository
 
 ## Mobile browser controls
 
-Turn the phone sideways before starting. The fullscreen button on the rotate screen can request a landscape lock on browsers that support it. The left joystick steers and the right controls acceleration, brake and reverse. The round action buttons sit beside the joysticks. In flight, the jump and handbrake buttons become ascend and descend. The refuel button appears when you park at a fuel bay.
+Turn the phone sideways before starting. The fullscreen button on the rotate screen can request a landscape lock on browsers that support it. Steer with the right joystick. The left **GO** and **BRAKE** buttons control acceleration and service braking. Hold **BRAKE** at a stop to reverse. The right-side **H BRAKE** works independently for drifting and burnouts. In flight, **JUMP** and **H BRAKE** become **UP** and **DOWN**. **RESET** sits at the top right. Driving mode and the refuel action appear near the bottom edge.
+
+The mobile Web player uses a sharper canvas on high-density displays. It reduces the 3D render scale during sustained slowdowns while keeping the HUD at the canvas resolution. **Settings → Pedestrian Density** sets the local crowd size.
 
 **Settings → Mobile Joysticks** cycles through **Auto**, **On** and **Off**. Auto enables the layout on mobile or when the game detects touch. Choose On to show it on any screen.
 
@@ -98,7 +100,7 @@ The Web player can lower the 3D render resolution during sustained slowdowns. Th
 
 ## Android prototype
 
-The [Phase 9 Android APK](Builds/Android/RoadsterWorldTour.apk) is for testing on ARM64 devices running Android 8.0 (API 26) or later. It uses Unity’s local test signing. The same two joysticks and flight buttons work in portrait and landscape. **Settings → Mobile Joysticks** also works on Android. Rebuild from Unity to include Interlaken in an Android APK.
+The [Phase 9 Android APK](Builds/Android/RoadsterWorldTour.apk) is for testing on ARM64 devices running Android 8.0 (API 26) or later. It uses Unity’s local test signing and contains the original two-stick controls. Rebuild from the current Unity project to include the newer Swiss districts and the revised touch layout.
 
 Install the APK with `adb install -r Builds/Android/RoadsterWorldTour.apk` while an Android device or an ARM64-compatible emulator is connected.
 

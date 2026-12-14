@@ -7,11 +7,13 @@ namespace Roadster
 {
     public sealed class WebRenderBudget : MonoBehaviour
     {
-        static readonly float[] RenderScales = { .62f, .72f, .8f };
+        static readonly float[] DesktopScales = { .62f, .72f, .8f };
+        static readonly float[] TouchScales = { .72f, .82f, .92f, 1f };
         const float SampleDuration = 1.75f;
         SwissPrototype game;
         UniversalRenderPipelineAsset pipeline;
-        int level = RenderScales.Length - 1;
+        float[] scales;
+        int level;
         int frames, steadyWindows;
         float elapsed;
 
@@ -24,6 +26,15 @@ namespace Roadster
 
         void Update()
         {
+            float[] targetScales = game.Touch.Active ? TouchScales : DesktopScales;
+            if (scales != targetScales)
+            {
+                scales = targetScales;
+                level = scales.Length - 1;
+                pipeline.renderScale = scales[level];
+                elapsed = 0;
+                frames = steadyWindows = 0;
+            }
             if (game.State != SwissPrototype.SessionState.Driving || !Application.isFocused)
             {
                 elapsed = 0;
@@ -41,14 +52,14 @@ namespace Roadster
             int next = level;
             if (fps < 43 && level > 0)
                 next--;
-            else if (steadyWindows >= 4 && level < RenderScales.Length - 1)
+            else if (steadyWindows >= 4 && level < scales.Length - 1)
                 next++;
 
             if (next == level) return;
 
             steadyWindows = 0;
             level = next;
-            pipeline.renderScale = RenderScales[level];
+            pipeline.renderScale = scales[level];
         }
     }
 }

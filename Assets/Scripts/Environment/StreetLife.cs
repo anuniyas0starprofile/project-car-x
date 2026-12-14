@@ -11,6 +11,9 @@ namespace Roadster
             public AlpineRoute road;
             public float distance, speed, cruise;
             public int direction;
+            public Vector3 position;
+            public Quaternion heading;
+            public bool initialized;
         }
 
         sealed class StreetActor
@@ -23,9 +26,8 @@ namespace Roadster
 
         readonly List<Traffic> traffic = new();
         readonly List<StreetActor> actors = new();
-        readonly string[] greetings = { "Morning! Heading to the station?", "Let’s meet by the fountain.", "The road is clearing up." };
         SwissPrototype game;
-        Camera view;
+        PedestrianLife pedestrians;
         Material dark, window, lamp, skin, silver;
         Material[] colors;
         float timer;
@@ -33,7 +35,6 @@ namespace Roadster
         public void Configure(SwissPrototype prototype, Shader shader)
         {
             game = prototype;
-            view = Camera.main;
             dark = Paint(shader, new Color32(29, 34, 36, 255));
             window = Paint(shader, new Color32(45, 75, 89, 255));
             lamp = Paint(shader, new Color32(232, 80, 47, 255));
@@ -113,17 +114,13 @@ namespace Roadster
 
         void MakeStreetActors(float west, float east, float south, float north)
         {
-            for (int i = 0; i < 10; i++)
+            for (int i = 0; i < 2; i++)
             {
-                float x = Mathf.Lerp(west + 9, east - 11, (i % 5) / 4f);
-                float z = i < 5 ? north - 6 : south + 6;
+                float x = Mathf.Lerp(west + 14, east - 35, i);
+                float z = i == 0 ? north - 8 : south + 8;
                 AddActor(new Vector3(x, AlpineNetwork.CityLevel + .08f, z),
-                    new Vector3(x + (i % 5 == 4 ? -11 : 13), AlpineNetwork.CityLevel + .08f, z), i < 2 ? 1 : 0, i);
+                    new Vector3(x + 22, AlpineNetwork.CityLevel + .08f, z), 1, i);
             }
-            float middle = (west + east) * .5f + 13;
-            Vector3 meet = new(middle, AlpineNetwork.CityLevel + .09f, (south + north) * .5f + 9);
-            AddActor(meet - Vector3.right * .67f, meet - Vector3.right * .67f, 2, 0);
-            AddActor(meet + Vector3.right * .67f, meet + Vector3.right * .67f, 2, 1);
         }
 
         void AddActor(Vector3 start, Vector3 end, int activity, int index)
@@ -175,6 +172,21 @@ namespace Roadster
             foreach (StreetActor actor in actors) MoveActor(actor, player, Time.time);
         }
 
+        public void BindPedestrians(PedestrianLife people) => pedestrians = people;
+
+        public bool TrafficApproaches(Vector3 crossing, Vector3 pedestrianAxis)
+        {
+            foreach (Traffic agent in traffic)
+            {
+                if (!agent.initialized ||
+                    Mathf.Abs(Vector3.Dot(agent.heading * Vector3.forward, pedestrianAxis)) > .8f) continue;
+                Vector3 relative = Quaternion.Inverse(agent.heading) * (crossing - agent.position);
+                if (Mathf.Abs(relative.y) < 2.5f && Mathf.Abs(relative.x) < 4 &&
+                    relative.z > -4.5f && relative.z < 6 + agent.speed * 1.5f) return true;
+            }
+            return false;
+        }
+
         void MoveTraffic(Traffic agent, Vector3 player, float step)
         {
             Pose pose = agent.road.PoseAtDistance(agent.distance);
@@ -182,6 +194,10 @@ namespace Roadster
             Vector3 position = pose.position + facing * Vector3.right * 2.05f;
             Vector3 relative = Quaternion.Inverse(facing) * (player - position);
             bool yielding = Mathf.Abs(relative.x) < 3.1f && Mathf.Abs(relative.y) < 3 && relative.z > -1 && relative.z < 11;
+            agent.position = position;
+            agent.heading = facing;
+            agent.initialized = true;
+            if (pedestrians && pedestrians.CrossingAhead(position, facing)) yielding = true;
             foreach (Traffic other in traffic)
             {
                 if (other == agent || other.road != agent.road || other.direction != agent.direction) continue;
@@ -234,17 +250,5 @@ namespace Roadster
             actor.arm.localRotation = Quaternion.Euler(talking ? -28 + Mathf.Sin(seconds * 3 + actor.phase) * 24 : -stride * .55f, 0, 0);
         }
 
-        void OnGUI()
-        {
-            if (game.State != SwissPrototype.SessionState.Driving || game.Car.SpeedKph > 18) return;
-            foreach (StreetActor actor in actors)
-            {
-                if (actor.activity != 2 || actor.phase != 0 ||
-                    (game.Car.transform.position - actor.body.position).sqrMagnitude > 165) continue;
-                Vector3 point = view.WorldToScreenPoint(actor.body.position + Vector3.up * 2.3f);
-                if (point.z > 0) GUI.Box(new Rect(point.x - 122, Screen.height - point.y - 20, 244, 25),
-                    greetings[(int)(Time.time / 6) % greetings.Length]);
-            }
-        }
     }
 }
