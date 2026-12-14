@@ -5,7 +5,7 @@ namespace Roadster
     [RequireComponent(typeof(Rigidbody))]
     public sealed class FlightRig : MonoBehaviour
     {
-        public enum DriveMode { Road, Jump, Experimental, Landing }
+        public enum DriveMode { Road, Jump, Experimental, Landing, Unpowered }
 
         [SerializeField, Min(1)] float launchSpeed = 8.5f;
         [SerializeField, Range(.1f, 1)] float jumpCharge = .58f;
@@ -16,6 +16,7 @@ namespace Roadster
         [SerializeField, Min(10)] float ceiling = 110;
         [SerializeField, Min(1)] float turnRate = 64;
         [SerializeField, Min(.1f)] float attitudeStrength = 18;
+        [SerializeField, Min(1)] float hoverSecondsPerTank = 55;
 
         const float BatteryReserve = .02f;
         const int SceneryLayer = 1 << 0;
@@ -28,9 +29,10 @@ namespace Roadster
         float feedbackUntil;
         public DriveMode Mode { get; private set; }
         public float Charge { get; private set; } = 1;
+        public float Fuel { get; private set; } = 1;
+        public float ThrustLevel => thrust;
         public float HeightAboveGround { get; private set; }
         public string Notice => feedbackUntil > Time.time ? feedback : null;
-        public bool NeedsRecovery { get; private set; }
 
         void Awake() => body = GetComponent<Rigidbody>();
 
@@ -52,8 +54,11 @@ namespace Roadster
             if (Mode == DriveMode.Road)
             {
                 if (onGround) Charge = Mathf.MoveTowards(Charge, 1, chargePerSecond * Time.fixedDeltaTime);
-                if (flight && CanLaunch(battery)) BeginFlight();
-                else if (jump && onGround && Charge >= jumpCharge && CanLaunch(battery))
+                if (flight)
+                {
+                    if (CanLaunch(battery, true)) BeginFlight();
+                }
+                else if (jump && onGround && Charge >= jumpCharge && CanLaunch(battery, false))
                 {
                     Mode = DriveMode.Jump;
                     heading = transform.eulerAngles.y;
@@ -65,13 +70,22 @@ namespace Roadster
                 else if (jump && Charge < jumpCharge) Show("THRUSTERS RECHARGING");
                 else if (jump && !onGround) Show("TOUCH DOWN BEFORE JUMPING");
             }
-            else if (flight && Mode == DriveMode.Jump && CanLaunch(battery)) BeginFlight();
+            else if (flight && Mode == DriveMode.Jump && CanLaunch(battery, true)) BeginFlight();
             else if (flight && Mode == DriveMode.Experimental) descentRequested = !descentRequested;
             else if (flight && Mode == DriveMode.Landing && battery > BatteryReserve) BeginFlight(0);
 
             if (Mode == DriveMode.Road) return false;
             bool landingSurface = ProbeGround(out float clearance);
             HeightAboveGround = clearance;
+            if (Mode == DriveMode.Unpowered)
+            {
+                if (onGround && Mathf.Abs(body.linearVelocity.y) < 2 && clearance <= .8f)
+                {
+                    ResetToRoad();
+                    return false;
+                }
+                return true;
+            }
             if (Mode == DriveMode.Jump)
             {
                 jumpTime += Time.fixedDeltaTime;
@@ -102,15 +116,22 @@ namespace Roadster
                 ResetToRoad();
                 return false;
             }
-            if (battery <= 0)
-            {
-                NeedsRecovery = true;
-                return true;
-            }
-
             bool landing = Mode == DriveMode.Landing;
             float steer = input.Steering;
             float pedal = landing ? input.Pedal * .15f : input.Pedal;
+            float verticalSpeed = landing ? -Mathf.Clamp((clearance - .15f) * 1.2f, .7f, landingSpeed)
+                : VerticalTarget(clearance);
+            float liftAcceleration = Mathf.Clamp((verticalSpeed - body.linearVelocity.y) * 4.5f - Physics.gravity.y, 0, 24);
+            float burn = .72f + .28f * liftAcceleration / 9.81f + .22f * Mathf.Abs(pedal);
+            Fuel = Mathf.Max(0, Fuel - burn * Time.fixedDeltaTime / hoverSecondsPerTank);
+            if (Fuel <= 0 || battery <= 0)
+            {
+                // Leave the Rigidbody under gravity, with no lift or steering force.
+                Mode = DriveMode.Unpowered;
+                feedbackUntil = 0;
+                return true;
+            }
+
             Stabilize(steer, pedal, landing ? .2f : 1);
             Vector3 forwardFlight = Quaternion.Euler(0, heading, 0) * Vector3.forward;
             Vector3 desiredHorizontal = forwardFlight * (flightSpeed * pedal);
@@ -124,9 +145,6 @@ namespace Roadster
             body.AddForce(Vector3.ClampMagnitude((desiredHorizontal - horizontalVelocity) * 2.5f, 13),
                 ForceMode.Acceleration);
 
-            float verticalSpeed = landing ? -Mathf.Clamp((clearance - .15f) * 1.2f, .7f, landingSpeed)
-                : VerticalTarget(clearance);
-            float liftAcceleration = Mathf.Clamp((verticalSpeed - body.linearVelocity.y) * 4.5f - Physics.gravity.y, 0, 24);
             body.AddForce(Vector3.up * liftAcceleration, ForceMode.Acceleration);
             thrust = Mathf.Clamp01(liftAcceleration / 21);
             watts = 155000 + 10300 * liftAcceleration + 32000 * Mathf.Abs(pedal);
@@ -157,9 +175,10 @@ namespace Roadster
             body.AddTorque(Vector3.ClampMagnitude(correction, 16), ForceMode.Acceleration);
         }
 
-        bool CanLaunch(float battery)
+        bool CanLaunch(float battery, bool sustained)
         {
-            if (battery <= BatteryReserve) Show("BATTERY TOO LOW FOR TAKEOFF");
+            if (sustained && Fuel <= 0) Show("TANK EMPTY · RESTART TO REFUEL");
+            else if (battery <= BatteryReserve) Show("BATTERY TOO LOW FOR TAKEOFF");
             else if (Physics.Raycast(body.position + Vector3.up * .5f, Vector3.up, 3.6f, SceneryLayer,
                          QueryTriggerInteraction.Ignore)) Show("TAKEOFF NEEDS OPEN SKY");
             else
@@ -200,12 +219,16 @@ namespace Roadster
         public void ResetToRoad()
         {
             Mode = DriveMode.Road;
-            descentRequested = NeedsRecovery = false;
+            descentRequested = false;
             thrust = HeightAboveGround = 0;
             feedbackUntil = 0;
         }
 
-        public void Recharge() => Charge = 1;
+        public void Recharge()
+        {
+            Charge = 1;
+            Fuel = 1;
+        }
 
         void LateUpdate()
         {

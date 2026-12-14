@@ -39,3 +39,10 @@
 - Added an Axalp viewpoint pullout, a valley chalet settlement, broader terrain and a title-screen starting point for each route. The minimap shows the connected roads, current location and heading. Recovery targets the closest point on the road network.
 - In Unity, 1,612 ray probes across both lanes of all three routes hit continuous asphalt. All four branch endpoints meet the lakeside road. The largest measured difference between a lane probe and its expected pavement elevation was 0.147 m.
 - The final Web export ran in Chrome on Windows. The drive check exercised both new starting points, drove sections of Axalp Pass and Meiringen Valley, recovered to Axalp pavement and crossed from Axalp back into Brienz Lakeside. It also confirmed that the original lakeside start still drives. The browser reported no request or runtime errors.
+
+## Phase 6 — menus, audio and flight fuel
+
+- Refined the route picker, pause menu and HUD. Added persistent controls for master, motor and thruster, and ambience volume, plus a mute toggle.
+- Added four original sound assets. The electric motor responds to speed and load, the thrusters have an ignition sound and a sustained exhaust loop, and alpine wind and birds provide the ambient bed.
+- Added a separate tank for sustained flight and assisted landing. A full tank lasts roughly 55 seconds at stationary hover. At zero, the Rigidbody falls under gravity without flight forces. Recovery keeps the empty tank. Restart Route refills it.
+- Chrome played the staged Web build and produced measurable output for the ambient bed, accelerating motor, jump ignition and sustained thrusters. Mute reduced the measured output to zero. The HUD showed progressive fuel loss, then 0% and Free Fall. Recovery preserved the empty tank and Restart Route restored 100%. The browser reported no request or runtime errors.

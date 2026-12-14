@@ -14,14 +14,16 @@ namespace Roadster
         AlpineNetwork network;
         int startRoad;
         float nextRoadReadout;
+        SessionState audioReturnState;
 
         public RoadVehicle Car => car;
         public FlightRig Flight { get; private set; }
+        public TourAudio Audio { get; private set; }
         public AlpineNetwork Network => network;
         public string CurrentRoad { get; private set; }
         public string CameraView => chase.ViewName;
         public SessionState State { get; private set; }
-        public enum SessionState { Arrival, Driving, Paused }
+        public enum SessionState { Arrival, Driving, Paused, AudioSettings }
 
         public void Configure(Shader shader, Material sky, GameObject vehicle)
         {
@@ -70,14 +72,22 @@ namespace Roadster
             light.transform.rotation = Quaternion.Euler(29, -43, 0);
             RenderSettings.sun = light;
 
+            Audio = gameObject.AddComponent<TourAudio>();
+            Audio.Configure(this);
             gameObject.AddComponent<TourHud>().Configure(this);
             SetState(SessionState.Arrival);
         }
 
         void LateUpdate()
         {
+            if (Input.GetKeyDown(KeyCode.M)) Audio.ToggleMute();
             if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.P))
             {
+                if (State == SessionState.AudioSettings)
+                {
+                    CloseAudioSettings();
+                    return;
+                }
                 if (State == SessionState.Driving) SetState(SessionState.Paused);
                 else if (State == SessionState.Paused) Begin();
             }
@@ -90,13 +100,13 @@ namespace Roadster
                     else if (Input.GetKeyDown(KeyCode.Alpha3)) StartRoute(2);
                     else if (Input.GetKeyDown(KeyCode.Return)) StartRoute(0);
                 }
-                else if (Input.GetKeyDown(KeyCode.Return)) Begin();
+                else if (State == SessionState.Paused && Input.GetKeyDown(KeyCode.Return)) Begin();
                 return;
             }
 
             if (input.CameraPressed) ChangeCamera();
             Vector3 position = car.transform.position;
-            if (input.ResetPressed || Flight.NeedsRecovery || position.y < AlpineNetwork.WaterLevel - 2 ||
+            if (input.ResetPressed || position.y < AlpineNetwork.WaterLevel - 2 ||
                 AlpineNetwork.Outside(position, 12))
             {
                 var closest = network.Closest(position);
@@ -134,8 +144,25 @@ namespace Roadster
         }
 
         public void ChangeCamera() => chase.Cycle();
-        public void Begin() => SetState(SessionState.Driving);
+        public void Begin()
+        {
+            Audio.Enable();
+            SetState(SessionState.Driving);
+        }
         public void Pause() => SetState(SessionState.Paused);
+
+        public void OpenAudioSettings()
+        {
+            audioReturnState = State;
+            Audio.Enable();
+            SetState(SessionState.AudioSettings);
+        }
+
+        public void CloseAudioSettings()
+        {
+            Audio.Save();
+            SetState(audioReturnState);
+        }
         public void StartRoute(int index)
         {
             startRoad = index;
@@ -161,7 +188,9 @@ namespace Roadster
         {
             State = next;
             input.Locked = next != SessionState.Driving;
-            Time.timeScale = next == SessionState.Paused ? 0 : 1;
+            bool paused = next == SessionState.Paused ||
+                next == SessionState.AudioSettings && audioReturnState == SessionState.Paused;
+            Time.timeScale = paused ? 0 : 1;
         }
 
         void OnDestroy() => Time.timeScale = 1;

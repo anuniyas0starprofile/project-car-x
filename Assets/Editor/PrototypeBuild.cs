@@ -69,12 +69,14 @@ namespace RoadsterEditor
         public static void BuildWeb()
         {
             PrepareBatch();
-            Directory.CreateDirectory(WebPath);
+            string outputPath = Environment.GetEnvironmentVariable("ROADSTER_WEB_OUTPUT");
+            if (string.IsNullOrWhiteSpace(outputPath)) outputPath = WebPath;
+            Directory.CreateDirectory(outputPath);
             var build = new BuildPlayerOptions
             {
                 scenes = new[] { ScenePath },
                 target = BuildTarget.WebGL,
-                locationPathName = WebPath,
+                locationPathName = outputPath,
                 options = BuildOptions.None
             };
             BuildReport report = BuildPipeline.BuildPlayer(build);

@@ -26,10 +26,13 @@ The minimap uses cyan for Brienz, lavender for Axalp and green for Meiringen. Th
 | Switch chase / bonnet camera | C |
 | Recover to the nearest road segment | R |
 | Pause / resume | Esc or P |
+| Toggle sound | M |
 
-Use W/S to fly forward or backward and A/D to turn. Release the drive controls to slow into a hover. During an assisted landing, steer gently with WASD. If the HUD asks you to move over land, fly to dry ground before trying to touch down. Jump charge refills on the ground. Both air modes draw from the battery, and Restart Loop restores a full charge.
+Use W/S to fly forward or backward and A/D to turn. Release the drive controls to slow into a hover. During an assisted landing, steer gently with WASD. If the HUD asks you to move over land, fly to dry ground before trying to touch down.
 
-Experimental flight is fictional. The in-game flight mode activates with F and has its own HUD state and landing assist.
+**Experimental flight is fictional.** Sustained flight and assisted landing consume a separate tank of flight fuel in addition to drawing from the drive battery. A full tank provides about 55 seconds of stationary hover. Climbing and moving under thrust use it faster. Start landing when the HUD warns that fuel is low. At zero fuel the thrusters shut off and the car falls under gravity. **R** can recover the car to the road while preserving the tank level. Choose **Restart Route** to refill the tank and restore the battery. Jump charge refills on the ground.
+
+Open **Audio Settings** from the title or pause menu to adjust master, motor and thruster, and alpine ambience levels. The browser starts sound after you interact with the game and saves audio preferences for the next visit.
 
 ## Build and play in a browser
 

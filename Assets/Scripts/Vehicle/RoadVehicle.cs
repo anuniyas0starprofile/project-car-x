@@ -34,6 +34,7 @@ namespace Roadster
         float steering, usedKWh;
         bool brakeActive;
         public float SpeedKph => body ? body.linearVelocity.magnitude * 3.6f : 0;
+        public float MotorLoad { get; private set; }
         public float Battery => Mathf.Clamp01(1 - usedKWh / batteryCapacityKWh);
         public bool Reversing => body && Vector3.Dot(transform.forward, body.linearVelocity) < -.65f;
 
@@ -63,6 +64,7 @@ namespace Roadster
 
             if (flight.Step(grounded, Battery, out float flightWatts))
             {
+                MotorLoad = 0;
                 foreach (Wheel wheel in wheels)
                 {
                     wheel.collider.motorTorque = 0;
@@ -82,6 +84,7 @@ namespace Roadster
             bool changingDirection = Mathf.Abs(signedSpeed) > 1.3f && pedal * signedSpeed < 0;
             bool brakingNow = input.Locked || changingDirection;
             float torque = brakingNow || Battery <= 0 ? 0 : pedal * driveTorque * taper;
+            MotorLoad = Mathf.Abs(torque) / Mathf.Max(1, driveTorque);
             float steeringLimit = Mathf.Lerp(steeringDegrees, highSpeedSteering, Mathf.Clamp01(SpeedKph / 132));
             steering = Mathf.MoveTowards(steering, input.Steering * steeringLimit, steeringResponse * Time.fixedDeltaTime);
 
