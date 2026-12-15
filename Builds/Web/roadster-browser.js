@@ -1,4 +1,11 @@
 document.addEventListener('DOMContentLoaded', () => {
+  if (location.hostname === 'project-car-x.onrender.com') {
+    const game = new URL(location.href);
+    game.hostname = 'roadster-world-tour.onrender.com';
+    location.replace(game.href);
+    return;
+  }
+
   const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const css = document.createElement('style');
