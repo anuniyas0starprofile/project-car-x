@@ -13,6 +13,7 @@ namespace Roadster
         [SerializeField] RoadVehicle car;
         Camera view;
         int perspective;
+        public bool Preview { get; set; }
         public string ViewName => perspective == 0 ? "CHASE" : "BONNET";
 
         public void Configure(RoadVehicle vehicle) => car = vehicle;
@@ -32,22 +33,30 @@ namespace Roadster
             float dt = Time.unscaledDeltaTime;
             transform.position = Vector3.Lerp(transform.position, pose.position, 1 - Mathf.Exp(-positionDamping * dt));
             transform.rotation = Quaternion.Slerp(transform.rotation, pose.rotation, 1 - Mathf.Exp(-rotationDamping * dt));
-            float targetFov = Mathf.Lerp(perspective == 0 ? 58 : 63, 74, Mathf.Clamp01(car.SpeedKph / 180));
+            float targetFov = Preview ? 50 : Mathf.Lerp(perspective == 0 ? 58 : 63, 74, Mathf.Clamp01(car.SpeedKph / 180));
             view.fieldOfView = Mathf.Lerp(view.fieldOfView, targetFov, 1 - Mathf.Exp(-3 * dt));
         }
 
         Pose GetPose()
         {
             Transform target = car.transform;
-            if (perspective == 1)
+            if (!Preview && perspective == 1)
                 return new Pose(target.TransformPoint(0, 1.27f, .78f), target.rotation);
 
-            Vector3 focus = target.TransformPoint(0, 1.0f, 1.55f);
-            Vector3 position = target.TransformPoint(0, chaseHeight, -chaseDistance);
+            Vector3 focus = target.TransformPoint(0, 1.0f, Preview ? 0 : 1.55f);
+            Vector3 position;
+            if (Preview)
+            {
+                float angle = 151 + 17 * Mathf.Sin(Time.unscaledTime * .18f);
+                Vector3 offsetFromCar = Quaternion.Euler(0, angle, 0) * Vector3.forward * 6.1f;
+                position = target.TransformPoint(offsetFromCar + Vector3.up * 1.83f);
+            }
+            else position = target.TransformPoint(0, chaseHeight, -chaseDistance);
             Vector3 offset = position - focus;
             if (Physics.SphereCast(focus, obstacleRadius, offset.normalized, out RaycastHit hit,
                     offset.magnitude, 1 << 0, QueryTriggerInteraction.Ignore))
                 position = focus + offset.normalized * Mathf.Max(.35f, hit.distance - .12f);
+            if (Preview) focus -= Vector3.Cross(Vector3.up, focus - position).normalized * 2.15f;
             return new Pose(position, Quaternion.LookRotation(focus - position, Vector3.up));
         }
     }

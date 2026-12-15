@@ -56,6 +56,8 @@ namespace Roadster
         MaterialPropertyBlock properties;
         int chosenColor = -1;
         float nextSend, lastReply, clockOffset;
+        public int PaintIndex => chosenColor;
+        public int PaintCount => PaintNames.Length;
         public bool Connected { get; private set; }
         public float RoomSeconds => Time.unscaledTime + clockOffset;
 
@@ -65,6 +67,9 @@ namespace Roadster
         [DllImport("__Internal")] static extern IntPtr RoadsterRoomsReceive();
         [DllImport("__Internal")] static extern void RoadsterRoomsFree(IntPtr buffer);
         [DllImport("__Internal")] static extern int RoadsterRoomsColor();
+        [DllImport("__Internal")] static extern void RoadsterRoomsSelectColor(int color);
+        [DllImport("__Internal")] static extern void RoadsterOpenLobby();
+        [DllImport("__Internal")] static extern void RoadsterLeaveLobby();
 #endif
 
         public void Configure(SwissPrototype prototype, GameObject model, Shader shader, Camera camera)
@@ -77,9 +82,37 @@ namespace Roadster
             rubber = new Material(shader) { color = new Color(.055f, .06f, .071f) };
             localShell = game.Car.transform.Find("Blender coachwork").GetComponentsInChildren<Renderer>();
             properties = new MaterialPropertyBlock();
+            SelectPaint(Mathf.Clamp(PlayerPrefs.GetInt("Roadster.GaragePaint"), 0, PaintNames.Length - 1));
 #if UNITY_WEBGL && !UNITY_EDITOR
             WebGLInput.captureAllKeyboardInput = false;
             Application.runInBackground = true;
+#endif
+        }
+
+        public string PaintLabel(int index) => PaintNames[index];
+        public Color PaintSwatch(int index) => PaintColors[index];
+
+        public void SelectPaint(int index)
+        {
+            chosenColor = index;
+            SetPaint(localShell, index);
+            PlayerPrefs.SetInt("Roadster.GaragePaint", index);
+#if UNITY_WEBGL && !UNITY_EDITOR
+            RoadsterRoomsSelectColor(index);
+#endif
+        }
+
+        public void OpenLobby()
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            RoadsterOpenLobby();
+#endif
+        }
+
+        public void LeaveLobby()
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            RoadsterLeaveLobby();
 #endif
         }
 
@@ -88,10 +121,7 @@ namespace Roadster
 #if UNITY_WEBGL && !UNITY_EDITOR
             int localColor = Mathf.Clamp(RoadsterRoomsColor(), 0, PaintColors.Length - 1);
             if (localColor != chosenColor)
-            {
-                chosenColor = localColor;
-                SetPaint(localShell, localColor);
-            }
+                SelectPaint(localColor);
             if (Time.unscaledTime >= nextSend)
             {
                 nextSend = Time.unscaledTime + .16f;

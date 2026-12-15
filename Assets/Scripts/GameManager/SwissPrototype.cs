@@ -27,6 +27,7 @@ namespace Roadster
         public FlightRig Flight { get; private set; }
         public TourAudio Audio { get; private set; }
         public PedestrianLife People { get; private set; }
+        public FriendRooms Rooms { get; private set; }
         public WorldConditions Conditions { get; private set; }
         public TouchDrive Touch => input.Touch;
         public AlpineNetwork Network => network;
@@ -39,6 +40,8 @@ namespace Roadster
         public FuelService FuelStatus { get; private set; }
         public enum SessionState { Arrival, Driving, Paused, AudioSettings }
         public enum FuelService { Away, Park, Ready, Refueling, Full }
+        public enum VisualQuality { Auto, Sharp, Smooth }
+        public VisualQuality Graphics { get; private set; }
 
         public void Configure(Shader shader, Material sky, GameObject vehicle)
         {
@@ -50,6 +53,10 @@ namespace Roadster
         void Awake()
         {
             Application.targetFrameRate = 60;
+            Graphics = (VisualQuality)Mathf.Clamp(PlayerPrefs.GetInt("Roadster.Graphics"), 0, 2);
+#if !UNITY_WEBGL || UNITY_EDITOR
+            ApplyVisualQuality();
+#endif
             Time.timeScale = 1;
             RenderSettings.skybox = new Material(alpineSky);
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
@@ -88,10 +95,10 @@ namespace Roadster
             light.shadowNormalBias = .3f;
             light.transform.rotation = Quaternion.Euler(29, -43, 0);
             RenderSettings.sun = light;
-            var rooms = gameObject.AddComponent<FriendRooms>();
-            rooms.Configure(this, bodyModel, surfaceShader, camera);
+            Rooms = gameObject.AddComponent<FriendRooms>();
+            Rooms.Configure(this, bodyModel, surfaceShader, camera);
             Conditions = gameObject.AddComponent<WorldConditions>();
-            Conditions.Configure(rooms, light, camera, landscape.RoadSurface, surfaceShader);
+            Conditions.Configure(Rooms, light, camera, landscape.RoadSurface, surfaceShader);
             Conditions.FollowCar(car.transform);
             var streets = gameObject.AddComponent<StreetLife>();
             streets.Configure(this, surfaceShader);
@@ -222,6 +229,31 @@ namespace Roadster
 
         public void ChangeCamera() => chase.Cycle();
 
+        public void CycleGraphics()
+        {
+            Graphics = (VisualQuality)(((int)Graphics + 1) % 3);
+            PlayerPrefs.SetInt("Roadster.Graphics", (int)Graphics);
+#if !UNITY_WEBGL || UNITY_EDITOR
+            ApplyVisualQuality();
+#endif
+        }
+
+        void ApplyVisualQuality()
+        {
+            if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is
+                UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset pipeline)
+                pipeline.renderScale = Graphics == VisualQuality.Sharp ? 1 : Graphics == VisualQuality.Smooth ? .69f : .8f;
+        }
+
+        public void ExitTour()
+        {
+            Audio.Save();
+            Rooms.LeaveLobby();
+#if !UNITY_WEBGL && !UNITY_EDITOR
+            Application.Quit();
+#endif
+        }
+
         public void SetRoomRace(string id, int lane, int gates, float countdown, bool finished)
         {
             if (string.IsNullOrEmpty(id))
@@ -283,6 +315,7 @@ namespace Roadster
                 Begin();
                 return;
             }
+            chase.Preview = false;
             Recover(StartPose());
             CurrentRoad = network.StartRoad(startRoad).Name;
             nextRoadReadout = 0;
@@ -300,6 +333,8 @@ namespace Roadster
         void SetState(SessionState next)
         {
             State = next;
+            chase.Preview = next == SessionState.Arrival ||
+                next == SessionState.AudioSettings && audioReturnState == SessionState.Arrival;
             input.Locked = next != SessionState.Driving || InRace && raceCountdown > 0;
             bool paused = next == SessionState.Paused ||
                 next == SessionState.AudioSettings && audioReturnState == SessionState.Paused;

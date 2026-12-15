@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Roadster
 {
-    public sealed class TourHud : MonoBehaviour
+    public sealed partial class TourHud : MonoBehaviour
     {
         static readonly Color Ink = new(.028f, .062f, .092f, .94f);
         static readonly Color Rule = new(.27f, .45f, .53f, .85f);
@@ -25,6 +25,7 @@ namespace Roadster
         Texture2D routeMap, stickDisc;
         float width, height;
         float scale;
+        bool displaySettings;
 
         public void Configure(SwissPrototype prototype)
         {
@@ -53,8 +54,8 @@ namespace Roadster
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
             switch (game.State)
             {
-                case SwissPrototype.SessionState.Arrival: Arrival(); break;
-                case SwissPrototype.SessionState.Driving: Driving(); break;
+                case SwissPrototype.SessionState.Arrival: ShowArrivalMenu(); break;
+                case SwissPrototype.SessionState.Driving: arrivalPage = ArrivalPage.Home; Driving(); break;
                 case SwissPrototype.SessionState.Paused: Driving(false); Paused(); break;
                 case SwissPrototype.SessionState.AudioSettings: AudioSettings(); break;
             }
@@ -90,41 +91,18 @@ namespace Roadster
             normal = { textColor = color }
         };
 
-        void Arrival()
+        void Destinations(float x, float y)
         {
-            float y = Mathf.Max(12, (height - 553) * .5f);
-            float x = 42;
-            Panel(new Rect(x, y, 462, 553));
-            Fill(new Rect(x, y, 4, 137), Sky);
-            Label("BERNESE ALPS  /  SWITZERLAND", x + 27, y + 18, 414, 20, small);
-            Label("ROADSTER", x + 23, y + 39, 423, 65, title);
-            Label("W O R L D   T O U R", x + 27, y + 105, 416, 36, heading);
-            Fill(new Rect(x + 26, y + 151, 410, 1), Rule);
-            Label("Choose a starting point", x + 26, y + 165, 410, 35, heading);
-            Label($"{game.Network.Length / 1000f:F2} km of connected roads", x + 27, y + 200, 408, 25, paragraph);
+            Label("Choose a destination", x + 24, y + 72, 410, 38, heading);
+            Label($"Switzerland · {game.Network.Length / 1000f:F2} km of connected roads", x + 24, y + 112, 414, 24, paragraph);
             for (int i = 0; i < game.Network.StartCount; i++)
             {
-                float row = y + 228 + i * 36;
-                Rect card = new(x + 26, row, 410, 33);
+                float row = y + 154 + i * 55;
+                Rect card = new(x + 23, row, 390, 49);
                 Fill(card, card.Contains(Event.current.mousePosition) ? ButtonHover : ButtonDark);
-                Fill(new Rect(card.x, card.y, 3, card.height), RoadColors[Mathf.Min(i, RoadColors.Length - 1)]);
-                Label($"{i + 1}", x + 40, row, 19, 33, small);
-                Label(RouteNames[i], x + 71, row, 291, 18, routeTitle);
-                Label(RouteDescriptions[i], x + 71, row + 17, 290, 15, small);
-                if (i == 0) Label("ENTER", x + 361, row, 61, 33, right);
+                Label(RouteNames[i], x + 40, row + 4, 300, 23, routeTitle);
+                Label(RouteDescriptions[i], x + 40, row + 26, 300, 17, small);
                 if (GUI.Button(card, GUIContent.none, GUIStyle.none)) game.StartRoute(i);
-            }
-            if (Action("SETTINGS", new Rect(x + 26, y + 450, 176, 33), false)) game.OpenAudioSettings();
-            Fill(new Rect(x + 26, y + 496, 410, 1), Rule);
-            if (game.Touch.Active)
-            {
-                Label("RIGHT STICK  STEER    LEFT BUTTONS  DRIVE / BRAKE", x + 26, y + 502, 416, 20, small);
-                Label("STOP AT A FLIGHT FUEL BAY TO REFUEL", x + 26, y + 524, 416, 20, small);
-            }
-            else
-            {
-                Label("WASD  DRIVE    SPACE  JUMP    F  FLIGHT    M  MUTE", x + 26, y + 502, 416, 20, small);
-                Label("C  CAMERA    H  HANDBRAKE    R  RECOVER    ESC  PAUSE", x + 26, y + 524, 416, 20, small);
             }
         }
 
@@ -236,9 +214,10 @@ namespace Roadster
             Fill(new Rect(x + 10, dash + 110, 185, 4), Rule);
             Fill(new Rect(x + 10, dash + 110, 185 * flight.Fuel, 4), flight.Fuel <= .2f ? Warning : Amber);
 
-            Panel(new Rect(rightEdge - 166, dash, 166, 125));
-            Label(game.Conditions.Caption, rightEdge - 155, dash + 3, 145, 21, small);
-            Map(new Rect(rightEdge - 154, dash + 30, 141, 82));
+            float mapY = Mathf.Max(dash, Logical(pad.Recover).yMax + 8);
+            Panel(new Rect(rightEdge - 166, mapY, 166, 125));
+            Label(game.Conditions.Caption, rightEdge - 155, mapY + 3, 145, 21, small);
+            Map(new Rect(rightEdge - 154, mapY + 30, 141, 82));
 
             if (!interactive) return;
             float statusWidth = Mathf.Clamp(Logical(pad.Handbrake).xMin - Logical(pad.Accelerate).xMax - 16, 118, 235);
@@ -315,7 +294,7 @@ namespace Roadster
 
         static Texture2D BuildStickDisc()
         {
-            const int size = 32;
+            const int size = 64;
             var pixels = new Color32[size * size];
             for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
@@ -438,7 +417,15 @@ namespace Roadster
             float x = (width - 428) * .5f;
             float y = (height - 523) * .5f;
             Panel(new Rect(x, y, 428, 523));
-            Label("Settings", x + 26, y + 23, 376, 36, heading);
+            Label("Settings", x + 26, y + 20, 172, 36, heading);
+            if (Action("SOUND", new Rect(x + 205, y + 22, 84, 32), !displaySettings)) displaySettings = false;
+            if (Action("DRIVING", new Rect(x + 295, y + 22, 106, 32), displaySettings)) displaySettings = true;
+            if (displaySettings)
+            {
+                DrivingSettings(x, y);
+                if (Action("DONE", new Rect(x + 225, y + 455, 177, 43))) game.CloseAudioSettings();
+                return;
+            }
             game.Audio.Master = Volume("MASTER VOLUME", game.Audio.Master, x + 26, y + 76);
             game.Audio.Vehicle = Volume("MOTOR AND THRUSTERS", game.Audio.Vehicle, x + 26, y + 143);
             game.Audio.Ambience = Volume("ALPINE AMBIENCE", game.Audio.Ambience, x + 26, y + 210);
@@ -452,6 +439,18 @@ namespace Roadster
             if (Action(game.Audio.Muted ? "UNMUTE" : "MUTE ALL", new Rect(x + 26, y + 455, 176, 43), false))
                 game.Audio.ToggleMute();
             if (Action("DONE", new Rect(x + 225, y + 455, 177, 43))) game.CloseAudioSettings();
+        }
+
+        void DrivingSettings(float x, float y)
+        {
+            Label("GRAPHICS QUALITY", x + 26, y + 86, 230, 38, small);
+            if (Action(game.Graphics.ToString().ToUpperInvariant(), new Rect(x + 269, y + 86, 133, 38), false))
+                game.CycleGraphics();
+            Label("CAMERA VIEW", x + 26, y + 153, 229, 38, small);
+            if (Action(game.CameraView, new Rect(x + 269, y + 153, 133, 38), false)) game.ChangeCamera();
+            Label("WASD  DRIVE    H  HANDBRAKE    R  RECOVER", x + 26, y + 223, 376, 28, small);
+            Label("SPACE  JUMP    F  FLIGHT    Q/E  ALTITUDE", x + 26, y + 254, 376, 28, small);
+            Label("Touch steering is on the right. GO and BRAKE are on the left.", x + 26, y + 315, 376, 27, paragraph);
         }
 
         float Volume(string name, float current, float x, float y)

@@ -105,3 +105,9 @@
 - Added a right steering stick, separate left accelerator and service brake, top-right Reset and a compact bottom mode display. The jump, flight and independent handbrake stay beside the steering control.
 - The phone Web canvas can render at up to 1.6 times its CSS resolution with a 1.5-million-pixel cap. Adaptive rendering still lowers the 3D resolution when needed.
 - Chrome phone emulation waited for landscape and rendered a 1350 × 624 canvas at 844 × 390 CSS pixels. The input test confirmed acceleration, simultaneous right steering and acceleration, brake-to-reverse behavior, flight and reset. Physical-device performance remains unmeasured.
+
+## Development Prompt 3 · Phase B
+
+- Added an animated lakeside title camera, a destination picker, a Swiss route map, a garage with six shared paint choices, and menu access to multiplayer, settings and exit. Existing keyboard route shortcuts remain available.
+- The Settings panel offers Auto, Sharp and Smooth graphics, camera selection, and the existing audio and touch preferences. On the phone HUD, the mini-map and weather panel sit below Reset.
+- Chrome verified the title navigation, selection of cyan paint, graphics and bonnet camera controls, multiplayer room creation and exit, and the Interlaken spawn from Play.

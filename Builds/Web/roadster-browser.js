@@ -121,6 +121,9 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   window.roadsterRooms = {
     color() { return color.selectedIndex; },
+    selectColor(index) { color.selectedIndex = index; },
+    open() { lobby.open = true; },
+    leave() { lobby.querySelector('#room-leave').click(); lobby.open = false; },
     take() { const value = packet; packet = null; return value; },
     async sync(pose) {
       lastPose = pose;

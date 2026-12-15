@@ -13,5 +13,14 @@ mergeInto(LibraryManager.library, {
   RoadsterRoomsFree: function (buffer) { _free(buffer); },
   RoadsterRoomsColor: function () {
     return window.roadsterRooms ? window.roadsterRooms.color() : 0;
+  },
+  RoadsterRoomsSelectColor: function (color) {
+    if (window.roadsterRooms) window.roadsterRooms.selectColor(color);
+  },
+  RoadsterOpenLobby: function () {
+    if (window.roadsterRooms) window.roadsterRooms.open();
+  },
+  RoadsterLeaveLobby: function () {
+    if (window.roadsterRooms) window.roadsterRooms.leave();
   }
 });

@@ -16,6 +16,7 @@ namespace Roadster
         int level;
         int frames, steadyWindows;
         float elapsed;
+        SwissPrototype.VisualQuality graphics;
 
         public void Configure(SwissPrototype prototype)
         {
@@ -27,14 +28,16 @@ namespace Roadster
         void Update()
         {
             float[] targetScales = game.Touch.Active ? TouchScales : DesktopScales;
-            if (scales != targetScales)
+            if (scales != targetScales || graphics != game.Graphics)
             {
                 scales = targetScales;
-                level = scales.Length - 1;
-                pipeline.renderScale = scales[level];
+                graphics = game.Graphics;
+                level = graphics == SwissPrototype.VisualQuality.Smooth ? 0 : scales.Length - 1;
+                pipeline.renderScale = graphics == SwissPrototype.VisualQuality.Sharp ? 1 : scales[level];
                 elapsed = 0;
                 frames = steadyWindows = 0;
             }
+            if (graphics != SwissPrototype.VisualQuality.Auto) return;
             if (game.State != SwissPrototype.SessionState.Driving || !Application.isFocused)
             {
                 elapsed = 0;
