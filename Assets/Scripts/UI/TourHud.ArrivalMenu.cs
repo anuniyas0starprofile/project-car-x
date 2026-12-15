@@ -77,7 +77,7 @@ namespace Roadster
         {
             if (!Action(label, new Rect(x + 24, y, 334, 44), primary)) return;
             arrivalPage = destination;
-            if (destination == ArrivalPage.Multiplayer) game.Rooms.OpenLobby();
+            if (destination == ArrivalPage.Multiplayer) game.Rooms.JoinMultiplayer();
         }
 
         static void ArrivalGlass(Rect area)

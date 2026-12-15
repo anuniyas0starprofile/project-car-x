@@ -49,10 +49,13 @@ Open **Settings** from the title or pause menu to adjust master, motor and thrus
 ## Play with friends
 
 1. Open **Multiplayer** or **Friends & races** and set your driver name and paint colour.
-2. Create a private room and copy its invite link, or find an open room under **Public Sessions**. Friends can also paste the room code. Pick the same destination to meet in free drive.
-3. With at least two drivers in the room, the host can choose a course, starting grid, lap count and countdown. Join the invitation and mark yourself ready. Drivers who continue exploring stay in the Swiss world. The **Invite to race** action also starts a direct Ridge Circuit duel when the other driver accepts.
+2. Open **Multiplayer** to join an open public room. The server opens another automatically when the current rooms fill. A room invite opens a particular room. You can still create a private room and share its invite to meet the same friends.
+3. In a public room, drive within 26 metres of another driver. Open **Friends & races** and choose **Challenge nearby driver**. When they accept, the room gets a 16-second signup window. The first six drivers, including the original pair, race on the separate Ridge Circuit. Other players can follow their position and standings on the board near Brienz Lakeside.
+4. In a private room, the host can set a course, grid, lap count and countdown. The **Invite to race** action also starts a direct Ridge Circuit duel when the other driver accepts.
 
-Each room holds up to 12 drivers. Names and paint colours appear on the live roster and on cars nearby. The server checks checkpoint order and altitude from the synchronized car poses. Traffic is simulated locally, and rooms last for the current server session.
+Public rooms default to 100 drivers. A host can set `ROADSTER_ROOM_CAPACITY` to a value from 2 to 100. In larger rooms, each browser receives poses for up to the 20 nearest drivers within 200 metres. Private rooms and their starting grids hold up to 12. Automated joins verified that a 101st driver opens the second room and a 201st opens the third. Live play with 100 browsers still needs a load test.
+
+Names and paint colours appear on the live roster and on cars nearby. The server checks checkpoint order and altitude from the synchronized car poses. Traffic is simulated locally, and rooms last for the current server session.
 
 For same-Wi-Fi play, start one Node server with both local and Wi-Fi listeners. Replace the example address with your PC’s Wi-Fi IPv4 address from `ipconfig`. The PC can open **localhost:8080**, and friends can open the Wi-Fi address or use the generated invite.
 

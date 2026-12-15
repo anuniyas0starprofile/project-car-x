@@ -98,6 +98,9 @@ namespace Roadster
             RenderSettings.sun = light;
             Rooms = gameObject.AddComponent<FriendRooms>();
             Rooms.Configure(this, bodyModel, surfaceShader, camera);
+            var raceBoard = new GameObject("Lakeside Race Board").AddComponent<LakesideRaceBoard>();
+            raceBoard.transform.SetParent(transform, false);
+            raceBoard.Configure(landscape.RaceBoardPose(), Rooms, car.transform, surfaceShader);
             Conditions = gameObject.AddComponent<WorldConditions>();
             Conditions.Configure(Rooms, light, camera, landscape.RoadSurface, surfaceShader);
             Conditions.FollowCar(car.transform);
@@ -140,6 +143,7 @@ namespace Roadster
                     else if (Input.GetKeyDown(KeyCode.Alpha4)) StartRoute(3);
                     else if (Input.GetKeyDown(KeyCode.Alpha5)) StartRoute(4);
                     else if (Input.GetKeyDown(KeyCode.Alpha6)) StartRoute(5);
+                    else if (Input.GetKeyDown(KeyCode.Alpha7)) StartRoute(6);
                     else if (Input.GetKeyDown(KeyCode.Return)) StartRoute(0);
                 }
                 else if (State == SessionState.Paused && Input.GetKeyDown(KeyCode.Return)) Begin();

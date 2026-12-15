@@ -11,7 +11,7 @@ namespace Roadster
         public const float MetroWest = 394, MetroEast = 594, MetroSouth = -56, MetroNorth = 94;
         public const float OldTownWest = 412, OldTownEast = 568, OldTownSouth = 164, OldTownNorth = 276;
         public static readonly Vector2 DuneCenter = new(490, -218);
-        static readonly int[] StartingRoads = { 0, 1, 2, 3, 11, 18 };
+        static readonly int[] StartingRoads = { 0, 1, 2, 3, 11, 18, 27 };
         const float CellSize = 24;
         const float RoadInfluence = 34;
         readonly Dictionary<Vector2Int, List<Section>> cells = new();
@@ -21,6 +21,8 @@ namespace Roadster
         public FlightFuelStop[] FuelStops { get; }
         public Vector3[] Junctions { get; }
         public float Length { get; }
+        public AlpineRoute SummitRoad => Roads[27];
+        public int SummitIndex { get; }
 
         readonly struct Section
         {
@@ -76,6 +78,7 @@ namespace Roadster
             var valleyNorth = new Vector3(300, 7, 24);
             var valleySouth = new Vector3(264, 5, -124);
             var valleyHill = new Vector3(252, 9, 69);
+            var axalpFork = new Vector3(-144, 38, 187);
             junctions.Add(valleyNorth);
             junctions.Add(valleySouth);
             float metroX = (MetroWest + MetroEast) * .5f, metroZ = (MetroSouth + MetroNorth) * .5f;
@@ -87,6 +90,7 @@ namespace Roadster
             foreach (float x in new[] { OldTownWest, oldX, OldTownEast })
             foreach (float z in new[] { OldTownSouth, oldZ, OldTownNorth })
                 junctions.Add(CityPoint(x, z));
+            junctions.Add(axalpFork);
             Junctions = junctions.ToArray();
             for (int i = 0; i < ring.Length; i++) ring[i] = FlattenJunctions(ring[i]);
 
@@ -96,7 +100,7 @@ namespace Roadster
                 Branch("Axalp Pass", Junctions[0],
                     new(26, 5.3f, 112), new(46, 7.6f, 143), new(79, 10, 162), new(70, 16, 211),
                     new(26, 23, 251), new(-42, 31, 253), new(-109, 38, 223),
-                    new(-144, 38, 187), new(-132, 32, 157), new(-87, 21, 145),
+                    axalpFork, new(-132, 32, 157), new(-87, 21, 145),
                     new(-61, 13, 126), new(-80, 6, 94), Junctions[1]),
                 Branch("Meiringen Valley", Junctions[2],
                     new(137, 2, -40), new(174, 3, -71), new(218, 4, -109),
@@ -132,8 +136,17 @@ namespace Roadster
                 Street("Old Town South", OldTownWest, OldTownSouth, OldTownEast, OldTownSouth),
                 Street("Watchtower Lane", oldX, OldTownSouth, oldX, OldTownNorth),
                 Street("West Gate", OldTownWest, OldTownSouth, OldTownWest, OldTownNorth),
-                Street("East Gate", OldTownEast, OldTownSouth, OldTownEast, OldTownNorth)
+                Street("East Gate", OldTownEast, OldTownSouth, OldTownEast, OldTownNorth),
+                Branch("Summit Hairpins", axalpFork, new(-163, 40, 200), new(-191, 44, 230),
+                    new(-212, 46, 243), new(-230, 48, 237), new(-235, 50, 221), new(-219, 52, 207),
+                    new(-192, 53, 199), new(-190, 54, 182), new(-214, 56, 173), new(-239, 57, 169),
+                    new(-259, 55, 158), new(-265, 48, 137), new(-254, 37, 116), new(-247, 28, 98),
+                    new(-248, 19, 82), new(-259, 12.6f, 66), new(-268, 7.1f, 52), CityPoint(CityEast, CityNorth))
             };
+            int summit = 1;
+            for (int i = 2; i < SummitRoad.SegmentCount; i++)
+                if (SummitRoad.Center[i].y > SummitRoad.Center[summit].y) summit = i;
+            SummitIndex = summit;
             FuelStops = new[]
             {
                 new FlightFuelStop(Roads[0], 4),
@@ -152,7 +165,8 @@ namespace Roadster
         public Pose StartPose(int index)
         {
             AlpineRoute road = StartRoad(index);
-            float distance = index == 3 || index == 4 ? road.Length - 30 : index == 5 ? 215 : 29;
+            float distance = index == 3 || index == 4 ? road.Length - 30 : index == 5 ? 215 :
+                index == 6 ? road.Distance[SummitIndex] - 22 : 29;
             return road.GetPose(index == 0 ? 2 : road.IndexAtDistance(distance));
         }
 

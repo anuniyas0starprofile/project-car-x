@@ -20,6 +20,9 @@ mergeInto(LibraryManager.library, {
   RoadsterOpenLobby: function () {
     if (window.roadsterRooms) window.roadsterRooms.open();
   },
+  RoadsterJoinMultiplayer: function () {
+    if (window.roadsterRooms) window.roadsterRooms.enter();
+  },
   RoadsterLeaveLobby: function () {
     if (window.roadsterRooms) window.roadsterRooms.leave();
   }

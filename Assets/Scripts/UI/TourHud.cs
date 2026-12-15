@@ -14,10 +14,10 @@ namespace Roadster
         static readonly Color FuelStopColor = new(1f, .60f, .69f);
         static readonly Color ButtonDark = new(.070f, .145f, .200f, .98f);
         static readonly Color ButtonHover = new(.14f, .27f, .33f, 1);
-        static readonly string[] RouteNames = { "Brienz Lakeside", "Axalp Pass", "Meiringen Valley", "Interlaken", "Zürich Quarter", "Sandstone Dunes" };
+        static readonly string[] RouteNames = { "Brienz Lakeside", "Axalp Pass", "Meiringen Valley", "Interlaken", "Zürich Quarter", "Sandstone Dunes", "Summit Hairpins" };
         static readonly string[] RouteDescriptions = { "Lake road, bridge and tunnel", "Switchbacks and an alpine lookout",
             "Open meadows and a chalet village", "Station district and town green", "City avenues and fountain square",
-            "Sandy ridges and an off-road valley" };
+            "Sandy ridges and an off-road valley", "Hairpin bends and a sunrise lookout" };
         static readonly Color[] RoadColors = { new(.50f, .86f, .93f), new(.85f, .70f, .98f), new(.53f, .90f, .64f),
             new(1f, .81f, .49f) };
         SwissPrototype game;
@@ -97,7 +97,7 @@ namespace Roadster
             Label($"Switzerland · {game.Network.Length / 1000f:F2} km of connected roads", x + 24, y + 112, 414, 24, paragraph);
             for (int i = 0; i < game.Network.StartCount; i++)
             {
-                float row = y + 154 + i * 55;
+                float row = y + 146 + i * 51;
                 Rect card = new(x + 23, row, 390, 49);
                 Fill(card, card.Contains(Event.current.mousePosition) ? ButtonHover : ButtonDark);
                 Label(RouteNames[i], x + 40, row + 4, 300, 23, routeTitle);

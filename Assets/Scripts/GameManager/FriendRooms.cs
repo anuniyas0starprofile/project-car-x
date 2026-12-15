@@ -30,6 +30,22 @@ namespace Roadster
             public RaceState race;
             public int count;
             public float seconds;
+            public WatchState watch;
+        }
+
+        [Serializable]
+        public sealed class WatchState
+        {
+            public int countdown;
+            public WatchDriver[] drivers;
+        }
+
+        [Serializable]
+        public sealed class WatchDriver
+        {
+            public string name, color;
+            public float x, z, finished;
+            public int gate;
         }
 
         sealed class RemoteCar
@@ -61,6 +77,7 @@ namespace Roadster
         public int PaintIndex => chosenColor;
         public int PaintCount => PaintNames.Length;
         public bool Connected { get; private set; }
+        public WatchState LiveRace { get; private set; }
         public float RoomSeconds => Time.unscaledTime + clockOffset;
 
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -71,6 +88,7 @@ namespace Roadster
         [DllImport("__Internal")] static extern int RoadsterRoomsColor();
         [DllImport("__Internal")] static extern void RoadsterRoomsSelectColor(int color);
         [DllImport("__Internal")] static extern void RoadsterOpenLobby();
+        [DllImport("__Internal")] static extern void RoadsterJoinMultiplayer();
         [DllImport("__Internal")] static extern void RoadsterLeaveLobby();
 #endif
 
@@ -92,6 +110,7 @@ namespace Roadster
 
         public string PaintLabel(int index) => PaintNames[index];
         public Color PaintSwatch(int index) => PaintColors[index];
+        public static Color32 PaintFor(string name) => PaintColors[Mathf.Max(0, Array.IndexOf(PaintNames, name))];
 
         public void SelectPaint(int index)
         {
@@ -107,6 +126,13 @@ namespace Roadster
         {
 #if UNITY_WEBGL && !UNITY_EDITOR
             RoadsterOpenLobby();
+#endif
+        }
+
+        public void JoinMultiplayer()
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            RoadsterJoinMultiplayer();
 #endif
         }
 
@@ -161,6 +187,7 @@ namespace Roadster
             if (snapshot == null) return;
             lastReply = Time.unscaledTime;
             Connected = snapshot.count > 0;
+            LiveRace = snapshot.watch;
             if (Connected) clockOffset = snapshot.seconds - Time.unscaledTime;
             RaceState race = snapshot.race;
             game.SetRoomRace(race?.id, race?.lane ?? 0, race?.gate ?? 0, race?.countdown ?? 0,

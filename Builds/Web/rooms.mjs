@@ -3,7 +3,13 @@ import { readFileSync } from 'node:fs';
 
 const rooms = new Map();
 const roomLimit = 128;
-const playerLimit = 12;
+const requestedCapacity = Number(process.env.ROADSTER_ROOM_CAPACITY ?? 100);
+const playerLimit = Number.isInteger(requestedCapacity) && requestedCapacity >= 2 && requestedCapacity <= 100
+  ? requestedCapacity : 100;
+const raceLimit = 12;
+const communityRaceLimit = 6;
+const privateLimit = 12;
+const capacity = room => room.public ? playerLimit : privateLimit;
 const lifetime = 45000;
 const paintChoices = new Set(['silver', 'cyan', 'red', 'gold', 'blue', 'green']);
 const { routes } = JSON.parse(readFileSync(new URL('./race-rules.json', import.meta.url), 'utf8'));
@@ -34,11 +40,20 @@ function createRoom(now, data) {
 
 function publicRooms() {
   return [...rooms].filter(([, room]) => room.public && room.players.size)
-    .map(([code, room]) => ({ code, name: room.name, count: room.players.size, maximum: playerLimit }))
+    .map(([code, room]) => ({ code, name: room.name, count: room.players.size, maximum: capacity(room) }))
     .sort((a, b) => b.count - a.count);
 }
 
-function beginRace(room, entries, rules, now) {
+function addDriver(room, now, data) {
+  const id = randomBytes(16).toString('hex');
+  room.players.set(id, { publicId: randomBytes(8).toString('hex'), name: label(data.name, 'Driver'),
+    seen: now, pose: null, color: paintChoices.has(data.color) ? data.color : 'silver',
+    race: null, ready: false, invites: new Map(), nearbyInvites: new Map() });
+  room.last = now;
+  return id;
+}
+
+function beginRace(room, entries, rules, now, community = false) {
   const id = randomBytes(8).toString('hex');
   const racers = new Map();
   entries.forEach((entry, lane) => {
@@ -48,7 +63,27 @@ function beginRace(room, entries, rules, now) {
     racers.set(entry.publicId, { lane, name: entry.name, color: entry.color, gate: 0, finished: null, distance: Infinity });
   });
   const total = routeById.get(rules.route).checks * rules.laps;
-  room.races.set(id, { startAt: now + rules.countdown * 1000, racers, total, rules });
+  room.races.set(id, { startAt: now + rules.countdown * 1000, racers, total, rules, community });
+}
+
+function nearby(first, second) {
+  const a = first.pose, b = second.pose;
+  return !first.race && !second.race && a && b && Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) <= 26;
+}
+
+function communityRace(room) {
+  return [...room.races].find(([, race]) => race.community);
+}
+
+function advanceCommunityEvent(room, now) {
+  const proposal = room.proposal;
+  if (!proposal?.community || now < proposal.expires) return;
+  const freeDrivers = new Map([...room.players.values()].filter(driver => !driver.race)
+    .map(driver => [driver.publicId, driver]));
+  const starters = [...proposal.answers].filter(([id, state]) => state === 'ready' && freeDrivers.has(id))
+    .slice(0, communityRaceLimit).map(([id]) => freeDrivers.get(id));
+  if (starters.length >= 2) beginRace(room, starters, proposal.rules, now, true);
+  room.proposal = null;
 }
 
 function reply(response, status, data) {
@@ -65,7 +100,8 @@ function clean(now) {
         room.races.delete(id);
       } else if (![...room.players.values()].some(player => player.race === id)) room.races.delete(id);
     }
-    if (room.proposal && (now > room.proposal.expires ||
+    advanceCommunityEvent(room, now);
+    if (room.proposal && !room.proposal.community && (now > room.proposal.expires ||
         ![...room.players.values()].some(player => player.publicId === room.proposal.host))) room.proposal = null;
     if (room.players.size === 0 && now - room.last > lifetime) rooms.delete(code);
   }
@@ -99,6 +135,13 @@ export async function handleRoom(request, response, inviteBase = '') {
   const now = Date.now();
   clean(now);
   if (data.action === 'list') return reply(response, 200, { rooms: publicRooms(), routes: publicRoutes });
+  if (data.action === 'quickJoin') {
+    const available = publicRooms().find(room => room.count < playerLimit);
+    const code = available?.code ?? createRoom(now, { public: true });
+    if (!code) return reply(response, 503, { error: 'Server rooms are full.' });
+    const id = addDriver(rooms.get(code), now, data);
+    return reply(response, 200, { code, id, inviteBase, routes: publicRoutes });
+  }
   if (data.action === 'create' || data.action === 'quick') {
     const existing = data.action === 'quick' && publicRooms().find(room => room.count < playerLimit);
     const code = existing ? existing.code : createRoom(now, {
@@ -113,12 +156,8 @@ export async function handleRoom(request, response, inviteBase = '') {
   if (!room) return reply(response, 404, { error: 'Room closed. Ask your friend for a new invite.' });
 
   if (data.action === 'join') {
-    if (room.players.size >= playerLimit) return reply(response, 409, { error: 'This room is full.' });
-    const id = randomBytes(16).toString('hex');
-    room.players.set(id, { publicId: randomBytes(8).toString('hex'), name: label(data.name, 'Driver'),
-      seen: now, pose: null, color: paintChoices.has(data.color) ? data.color : 'silver',
-      race: null, ready: false, invites: new Map() });
-    room.last = now;
+    if (room.players.size >= capacity(room)) return reply(response, 409, { error: 'This room is full.' });
+    const id = addDriver(room, now, data);
     return reply(response, 200, { id, inviteBase, routes: publicRoutes });
   }
 
@@ -130,6 +169,25 @@ export async function handleRoom(request, response, inviteBase = '') {
   }
   const roster = [...room.players.values()];
   const host = roster[0];
+  if (data.action === 'challengeNearby' || data.action === 'acceptNearby') {
+    const opponent = roster.find(driver => driver.publicId === data.target);
+    if (!room.public || !opponent || opponent === player || !nearby(player, opponent))
+      return reply(response, 409, { error: 'Drive within 26 metres of a free driver to start a public race.' });
+    if (room.proposal || communityRace(room))
+      return reply(response, 409, { error: 'This room already has a race announcement or a live race.' });
+    if (data.action === 'challengeNearby') {
+      opponent.nearbyInvites.set(player.publicId, now + 25000);
+      return reply(response, 200, {});
+    }
+    if ((player.nearbyInvites.get(opponent.publicId) ?? 0) < now)
+      return reply(response, 410, { error: 'The nearby challenge expired.' });
+    player.nearbyInvites.clear();
+    opponent.nearbyInvites.clear();
+    room.proposal = { community: true, host: opponent.publicId, expires: now + 16000,
+      rules: { route: 'ridge', start: 0, laps: 1, countdown: 6 },
+      answers: new Map([[opponent.publicId, 'ready'], [player.publicId, 'ready']]) };
+    return reply(response, 201, {});
+  }
   if (data.action === 'propose') {
     if (player !== host) return reply(response, 403, { error: 'The room host sets up the race.' });
     if (player.race || roster.filter(driver => !driver.race).length < 2)
@@ -149,9 +207,15 @@ export async function handleRoom(request, response, inviteBase = '') {
     if (data.action === 'raceReply') {
       if (player.race || !['joined', 'ready', 'declined'].includes(data.answer))
         return reply(response, 409, { error: 'Return to free drive before joining a race.' });
-      proposal.answers.set(player.publicId, data.answer);
+      const entered = answer => answer === 'joined' || answer === 'ready';
+      const limit = proposal.community ? communityRaceLimit : raceLimit;
+      if (entered(data.answer) && !entered(proposal.answers.get(player.publicId)) &&
+          roster.filter(driver => entered(proposal.answers.get(driver.publicId))).length >= limit)
+        return reply(response, 409, { error: 'The starting grid is full.' });
+      proposal.answers.set(player.publicId, proposal.community && entered(data.answer) ? 'ready' : data.answer);
       return reply(response, 200, {});
     }
+    if (proposal.community) return reply(response, 409, { error: 'The public race starts automatically.' });
     if (player !== host) return reply(response, 403, { error: 'Only the host can start or cancel this race.' });
     if (data.action === 'raceStart') {
       const entered = roster.filter(driver => !driver.race &&
@@ -220,20 +284,41 @@ export async function handleRoom(request, response, inviteBase = '') {
   for (const other of roster) {
     if (other === player) continue;
     if ((player.invites.get(other.publicId) ?? 0) < now) player.invites.delete(other.publicId);
+    if ((player.nearbyInvites.get(other.publicId) ?? 0) < now) player.nearbyInvites.delete(other.publicId);
     drivers.push({ id: other.publicId, name: other.name, color: other.color, ready: other.ready,
-      host: other === host, racing: Boolean(other.race), invite: player.invites.has(other.publicId) });
+      host: other === host, racing: Boolean(other.race), invite: player.invites.has(other.publicId),
+      nearby: Boolean(room.public && nearby(player, other)),
+      challenge: player.nearbyInvites.has(other.publicId) });
     if (!other.pose || other.race !== player.race) continue;
     const [x, y, z, qx, qy, qz, qw] = other.pose;
-    peers.push({ id: other.publicId, name: other.name, color: other.color, x, y, z, qx, qy, qz, qw });
+    const distance = player.pose ? Math.hypot(x - player.pose[0], y - player.pose[1], z - player.pose[2]) : 0;
+    if (capacity(room) <= 12 || (player.pose && distance <= 200))
+      peers.push({ id: other.publicId, name: other.name, color: other.color, x, y, z, qx, qy, qz, qw, distance });
   }
-  const lobby = { name: room.name, code: data.code, public: room.public, maximum: playerLimit,
+  if (capacity(room) > 12) {
+    peers.sort((a, b) => a.distance - b.distance);
+    peers.splice(20);
+  }
+  const lobby = { name: room.name, code: data.code, public: room.public, maximum: capacity(room),
     self: { name: player.name, ready: player.ready, host: player === host } };
   const proposal = room.proposal;
   const event = proposal ? { ...proposal.rules, answer: proposal.answers.get(player.publicId) ?? '',
+    community: Boolean(proposal.community), remaining: Math.max(0, Math.ceil((proposal.expires - now) / 1000)),
     entrants: roster.filter(driver => proposal.answers.has(driver.publicId) &&
       proposal.answers.get(driver.publicId) !== 'declined')
       .map(driver => ({ name: driver.name, color: driver.color, ready: proposal.answers.get(driver.publicId) === 'ready' }))
   } : null;
-  return reply(response, 200, { peers, drivers, lobby, event, race: raceState, color: player.color,
+  const active = communityRace(room);
+  const watch = active ? {
+    countdown: Math.max(0, Math.ceil((active[1].startAt - now) / 1000)),
+    drivers: [...active[1].racers].map(([id, racer]) => {
+      const pose = roster.find(driver => driver.publicId === id && driver.race === active[0])?.pose;
+      return { name: racer.name, color: racer.color, x: pose?.[0] ?? -1488, z: pose?.[2] ?? 0,
+        gate: racer.gate, distance: Number.isFinite(racer.distance) ? racer.distance : 999,
+        finished: racer.finished ?? -1 };
+    }).sort((a, b) => (a.finished < 0 ? Infinity : a.finished) - (b.finished < 0 ? Infinity : b.finished) ||
+      b.gate - a.gate || a.distance - b.distance)
+  } : null;
+  return reply(response, 200, { peers, drivers, lobby, event, race: raceState, watch, color: player.color,
     count: room.players.size, seconds: (now - room.epoch) / 1000 });
 }

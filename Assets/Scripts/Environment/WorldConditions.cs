@@ -4,19 +4,22 @@ namespace Roadster
 {
     public sealed class WorldConditions : MonoBehaviour
     {
-        static readonly string[] Times = { "Morning", "Afternoon", "Evening", "Night" };
-        static readonly string[] Weather = { "Clear", "Rain", "Fog", "Clear" };
-        static readonly float[] SunStrength = { .95f, 1.28f, .70f, .04f };
-        static readonly Color[] SunColor = { new(1f, .82f, .63f), new(1f, .95f, .85f),
-            new(1f, .62f, .37f), new(.49f, .62f, .86f) };
-        static readonly Color[] SkyColor = { new(.64f, .76f, .87f), new(.61f, .76f, .85f),
-            new(.75f, .48f, .39f), new(.07f, .11f, .22f) };
+        const float LightPeriod = 75, WeatherPeriod = 47, SampleTime = .16f;
+        static readonly string[] Times = { "Sunrise", "Morning", "Afternoon", "Sunset", "Night" };
+        static readonly float[] SunStrength = { .82f, 1.13f, 1.31f, .76f, .022f };
+        static readonly float[] SunPitch = { 5f, 29f, 51f, 6f, -18f };
+        static readonly float[] SunBearing = { -95f, -61f, 24f, 94f, 155f };
+        static readonly Color[] SunColor = { new(1f, .64f, .40f), new(1f, .9f, .76f), new(1f, .96f, .87f),
+            new(1f, .49f, .24f), new(.42f, .54f, .81f) };
+        static readonly Color[] SkyColor = { new(.75f, .57f, .56f), new(.64f, .76f, .87f), new(.61f, .76f, .85f),
+            new(.78f, .43f, .38f), new(.07f, .11f, .22f) };
         FriendRooms rooms;
         Light sun, headlights;
         Camera view;
-        Material road, rainMaterial;
+        Material road, rainMaterial, cloudMaterial;
+        Transform clouds;
         ParticleSystem rain;
-        float nextUpdate, timeOffset, weatherOffset;
+        float nextUpdate, timeOffset, weatherOffset, cloudCover = .19f, rainfall, fog;
         public string Caption { get; private set; } = "Morning · Clear";
         public float RoadWetness { get; private set; }
 
@@ -26,6 +29,11 @@ namespace Roadster
             sun = source;
             view = camera;
             road = pavement;
+            var bank = new StageGeometry();
+            bank.Quad(new Vector3(-740, 0, -740), new Vector3(-740, 0, 740),
+                new Vector3(740, 0, 740), new Vector3(740, 0, -740));
+            cloudMaterial = new Material(Resources.Load<Shader>("ScenicClouds"));
+            clouds = bank.Create("Moving cloud banks", transform, cloudMaterial, shadows: false).transform;
             var emitter = new GameObject("Local rain");
             emitter.transform.SetParent(camera.transform, false);
             emitter.transform.localPosition = new Vector3(0, 4, 6);
@@ -73,42 +81,61 @@ namespace Roadster
         {
             if (!rooms.Connected)
             {
-                if (Input.GetKeyDown(KeyCode.T)) timeOffset += 75;
-                if (Input.GetKeyDown(KeyCode.Y)) weatherOffset += 47;
+                if (Input.GetKeyDown(KeyCode.T)) timeOffset += LightPeriod;
+                if (Input.GetKeyDown(KeyCode.Y)) weatherOffset += WeatherPeriod;
             }
             if (Time.unscaledTime < nextUpdate) return;
-            nextUpdate = Time.unscaledTime + .16f;
+            nextUpdate = Time.unscaledTime + SampleTime;
             float seconds = rooms.Connected ? rooms.RoomSeconds : Time.unscaledTime;
-            float time = Mathf.Repeat((seconds + (rooms.Connected ? 0 : timeOffset)) / 75, 4);
+            float time = Mathf.Repeat(1 + (seconds + (rooms.Connected ? 0 : timeOffset)) / LightPeriod, Times.Length);
             int period = (int)time;
-            int next = (period + 1) % 4;
-            float blend = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.72f, 1, time - period));
-            int weather = (int)Mathf.Repeat((seconds + (rooms.Connected ? 0 : weatherOffset)) / 47, 4);
-            bool wet = weather == 1;
-            RoadWetness = Mathf.MoveTowards(RoadWetness, wet ? 1 : 0, wet ? .065f : .035f);
-            bool fog = weather == 2;
-            Caption = Times[period] + " · " + Weather[weather];
+            int next = (period + 1) % Times.Length;
+            float blend = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.38f, 1, time - period));
+            float weather = Mathf.Repeat((seconds + (rooms.Connected ? 0 : weatherOffset)) / WeatherPeriod, 4);
+            float storm = Ramp(weather, .68f, 1.05f) * (1 - Ramp(weather, 1.85f, 2.34f));
+            float rainTarget = Ramp(weather, 1.06f, 1.32f) * (1 - Ramp(weather, 1.76f, 2.04f));
+            cloudCover = Mathf.MoveTowards(cloudCover, Mathf.Lerp(.19f, .98f, storm), SampleTime * .085f);
+            rainfall = Mathf.MoveTowards(rainfall, rainTarget * Ramp(cloudCover, .53f, .81f), SampleTime * .09f);
+            fog = Mathf.MoveTowards(fog, Ramp(weather, 2.16f, 2.49f) * (1 - Ramp(weather, 2.83f, 3.13f)), SampleTime * .07f);
+            RoadWetness = Mathf.MoveTowards(RoadWetness, Mathf.Clamp01(rainfall * 1.6f), SampleTime * (rainfall > .05f ? .12f : .035f));
+            string skyState = rainfall > .55f ? "Rain" : rainfall > .035f ? "Light rain" :
+                fog > .32f ? "Fog" : cloudCover > .42f ? "Overcast" : "Clear";
+            Caption = Times[period] + " · " + skyState;
             Color sky = Color.Lerp(SkyColor[period], SkyColor[next], blend);
-            sun.intensity = Mathf.Lerp(SunStrength[period], SunStrength[next], blend) * (wet || fog ? .57f : 1);
+            float dim = Mathf.Clamp01(Mathf.Max((cloudCover - .19f) * .89f, fog * .65f));
+            sun.intensity = Mathf.Lerp(SunStrength[period], SunStrength[next], blend) * Mathf.Lerp(1, .32f, dim);
             sun.color = Color.Lerp(SunColor[period], SunColor[next], blend);
-            sun.transform.rotation = Quaternion.Euler(Mathf.Lerp(12, 54, Mathf.Clamp01(sun.intensity)), -43 + time * 42, 0);
+            sun.transform.rotation = Quaternion.Euler(Mathf.Lerp(SunPitch[period], SunPitch[next], blend),
+                Mathf.LerpAngle(SunBearing[period], SunBearing[next], blend), 0);
+            sky = Color.Lerp(sky, new Color(.28f, .33f, .41f), dim * .64f);
+            Vector3 eye = view.transform.position;
+            clouds.position = new Vector3(eye.x, Mathf.Max(127, eye.y + 40), eye.z);
+            cloudMaterial.SetFloat("_Cover", cloudCover);
+            cloudMaterial.SetFloat("_Wind", seconds * 2.4f);
+            cloudMaterial.SetColor("_CloudTint", Color.Lerp(sky * 1.24f, new Color(.27f, .32f, .39f), dim));
             RenderSettings.ambientSkyColor = sky * .85f;
             RenderSettings.ambientEquatorColor = sky * .65f;
             RenderSettings.ambientGroundColor = sky * .43f;
-            RenderSettings.fogDensity = fog ? .009f : wet ? .004f : .00165f;
-            RenderSettings.fogColor = Color.Lerp(sky, new Color(.48f, .57f, .62f), fog ? .52f : wet ? .3f : 0);
+            RenderSettings.fogDensity = .00165f + fog * .00735f + rainfall * .00235f;
+            RenderSettings.fogColor = Color.Lerp(sky, new Color(.48f, .57f, .62f), Mathf.Max(fog * .52f, rainfall * .3f));
             RenderSettings.skybox.SetColor("_SkyTint", sky);
             RenderSettings.skybox.SetFloat("_Exposure", Mathf.Lerp(.26f, 1.18f, Mathf.Clamp01(sun.intensity)));
             road.SetFloat("_Smoothness", Mathf.Lerp(.12f, .68f, RoadWetness));
-            road.color = wet ? new Color32(33, 43, 50, 255) : new Color32(51, 58, 67, 255);
-            headlights.enabled = sun.intensity < .35f || fog;
-            if (wet && !rain.isPlaying) rain.Play();
-            else if (!wet && rain.isPlaying) rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            road.color = Color.Lerp(new Color32(51, 58, 67, 255), new Color32(33, 43, 50, 255), RoadWetness);
+            headlights.enabled = sun.intensity < .35f || fog > .35f;
+            var emission = rain.emission;
+            emission.rateOverTime = rainfall * 140;
+            if (rainfall > .008f && !rain.isEmitting) rain.Play();
+            else if (rainfall <= .008f && rain.isEmitting) rain.Stop(true, ParticleSystemStopBehavior.StopEmitting);
         }
+
+        static float Ramp(float value, float start, float end) =>
+            Mathf.SmoothStep(0, 1, Mathf.InverseLerp(start, end, value));
 
         void OnDestroy()
         {
             Destroy(rainMaterial);
+            Destroy(cloudMaterial);
             if (RenderSettings.skybox) Destroy(RenderSettings.skybox);
         }
     }

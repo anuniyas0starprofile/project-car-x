@@ -15,33 +15,47 @@ namespace Roadster
             public Vector3 position;
             public Quaternion heading;
             public bool initialized, needsPlacement;
+            public int[] visits;
+            public Vector3 turnFrom;
+            public float turnRemaining;
         }
 
         sealed class StreetActor
         {
-            public Transform body, leftLeg, rightLeg, arm;
+            public Transform body;
+            public CyclistVisual visual;
             public Vector3 start, end;
             public float phase;
-            public int activity;
         }
 
         readonly List<Traffic> traffic = new();
         readonly List<StreetActor> actors = new();
         SwissPrototype game;
         PedestrianLife pedestrians;
-        Material dark, window, lamp, skin, silver;
+        Material dark, window, lamp, silver, trim, headlamps;
+        GameObject rider;
+        GameObject[] fleet;
+        TrafficNetwork navigation;
+        readonly System.Random trafficChoices = new(7426);
         Material[] colors;
         float timer;
 
         public void Configure(SwissPrototype prototype, Shader shader)
         {
             game = prototype;
+            navigation = new TrafficNetwork(game.Network);
             Physics.IgnoreLayerCollision(TrafficContact.Layer, TrafficContact.Layer);
             dark = Paint(shader, new Color32(29, 34, 36, 255));
             window = Paint(shader, new Color32(45, 75, 89, 255));
             lamp = Paint(shader, new Color32(232, 80, 47, 255));
             silver = Paint(shader, new Color32(191, 196, 191, 255));
-            skin = Paint(shader, new Color32(213, 163, 121, 255));
+            rider = Resources.Load<GameObject>("StreetPeople/Models/03_Jogger");
+            trim = Paint(shader, new Color32(36, 43, 46, 255));
+            headlamps = Paint(shader, new Color32(219, 237, 246, 255));
+            window.SetFloat("_Smoothness", .77f);
+            silver.SetFloat("_Metallic", .46f);
+            fleet = new[] { Resources.Load<GameObject>("Traffic/TouringSedan"),
+                Resources.Load<GameObject>("Traffic/DeliveryLorry"), Resources.Load<GameObject>("Traffic/CityBus") };
             colors = new[]
             {
                 Paint(shader, new Color32(50, 102, 136, 255)), Paint(shader, new Color32(144, 58, 55, 255)),
@@ -58,11 +72,13 @@ namespace Roadster
                     body = body,
                     contact = contact,
                     needsPlacement = true,
+                    visits = new int[game.Network.Roads.Length],
                     road = road,
                     distance = Mathf.Lerp(13, road.Length - 10, Mathf.Repeat(.21f + i * .271f, 1)),
                     direction = i % 2 == 0 ? 1 : -1,
-                    cruise = (road.IsUrban ? 7.5f : 12.5f) - kind
+                    cruise = 12.5f - kind
                 };
+                agent.visits[i % game.Network.Roads.Length] = 1;
                 traffic.Add(agent);
             }
             MakeStreetActors(AlpineNetwork.CityWest, AlpineNetwork.CityEast,
@@ -79,42 +95,25 @@ namespace Roadster
         {
             var vehicle = new GameObject(kind == 1 ? "Traffic lorry" : kind == 2 ? "City bus" : "Traffic car").transform;
             vehicle.SetParent(transform, false);
-            var shell = new StageGeometry();
-            var windows = new StageGeometry();
-            var tires = new StageGeometry();
-            var lights = new StageGeometry();
-            float size = kind == 0 ? 4.15f : kind == 1 ? 7.6f : 9;
-            float width = kind == 0 ? 1.72f : 2.22f;
-            contact = new TrafficContact(vehicle, width, kind == 0 ? 1.35f : 2.40f, size);
-            shell.Box(new Vector3(0, .65f, 0), new Vector3(width, .7f, size), Quaternion.identity);
-            if (kind == 1)
+            float length = kind == 0 ? 4.15f : kind == 1 ? 7.6f : 9;
+            float width = kind == 0 ? 1.82f : 2.3f;
+            contact = new TrafficContact(vehicle, width, kind == 0 ? 1.32f : 2.45f, length);
+            var model = Instantiate(fleet[kind], vehicle, false);
+            foreach (var renderer in model.GetComponentsInChildren<MeshRenderer>())
             {
-                shell.Box(new Vector3(0, 1.69f, -1.0f), new Vector3(width, 1.94f, size - 2.03f), Quaternion.identity);
-                shell.Box(new Vector3(0, 1.37f, 2.97f), new Vector3(width, 1.39f, 1.64f), Quaternion.identity);
-                windows.Box(new Vector3(0, 1.66f, 3.80f), new Vector3(1.76f, .53f, .028f), Quaternion.identity);
+                renderer.sharedMaterial = renderer.name switch
+                {
+                    "FleetPaint" => colors[index % colors.Length],
+                    "Tinted glass" => window,
+                    "Graphite trim" => trim,
+                    "Tire rubber" => dark,
+                    "Brushed alloy" => silver,
+                    "Headlamps" => headlamps,
+                    "Tail lamps" => lamp,
+                    _ => renderer.sharedMaterial
+                };
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
-            else
-            {
-                float height = kind == 0 ? .52f : 1.61f;
-                windows.Box(new Vector3(0, 1.0f + height * .5f, .09f),
-                    new Vector3(width * .85f, height, size * (kind == 0 ? .48f : .97f)), Quaternion.identity);
-                if (kind == 2)
-                    for (int pane = -3; pane <= 3; pane++)
-                        shell.Box(new Vector3(0, 1.78f, pane * 1.13f), new Vector3(width, 1.55f, .09f), Quaternion.identity);
-                shell.Box(new Vector3(0, 1.02f + height, .09f), new Vector3(width * .92f, .15f, size * (kind == 0 ? .47f : .98f)), Quaternion.identity);
-            }
-            for (int side = -1; side <= 1; side += 2)
-            {
-                for (int axle = -1; axle <= 1; axle += 2)
-                    tires.Box(new Vector3(side * width * .43f, .30f, axle * size * .32f),
-                        new Vector3(.28f, .59f, .67f), Quaternion.identity);
-                lights.Box(new Vector3(side * width * .34f, .69f, -size * .5f), new Vector3(.32f, .13f, .025f), Quaternion.identity);
-                windows.Box(new Vector3(side * width * .34f, .68f, size * .5f), new Vector3(.27f, .13f, .025f), Quaternion.identity);
-            }
-            shell.Create("Vehicle body", vehicle, colors[index % colors.Length], shadows: false);
-            windows.Create("Windows", vehicle, window, shadows: false);
-            tires.Create("Tires", vehicle, dark, shadows: false);
-            lights.Create("Rear lamps", vehicle, lamp, shadows: false);
             return vehicle;
         }
 
@@ -123,48 +122,16 @@ namespace Roadster
             for (int i = 0; i < 2; i++)
             {
                 float x = Mathf.Lerp(west + 14, east - 35, i);
-                float z = i == 0 ? north - 8 : south + 8;
-                AddActor(new Vector3(x, AlpineNetwork.CityLevel + .08f, z),
-                    new Vector3(x + 22, AlpineNetwork.CityLevel + .08f, z), 1, i);
-            }
-        }
-
-        void AddActor(Vector3 start, Vector3 end, int activity, int index)
-        {
-            var body = new GameObject(activity == 1 ? "Cyclist" : activity == 2 ? "Talking pedestrian" : "Walking pedestrian").transform;
-            body.SetParent(transform, false);
-            var actor = new StreetActor { body = body, start = start, end = end, phase = index * 2.3f, activity = activity };
-            float lift = activity == 1 ? .34f : 0;
-            Part(body, "Jacket", colors[(index + 1) % colors.Length], new Vector3(0, 1.08f + lift, 0),
-                new Vector3(.36f, .54f, .22f));
-            Part(body, "Head", skin, new Vector3(0, 1.51f + lift, .03f), new Vector3(.22f, .24f, .21f));
-            actor.leftLeg = Part(body, "Left leg", dark, new Vector3(-.095f, .41f + lift, 0), new Vector3(.13f, .69f, .15f));
-            actor.rightLeg = Part(body, "Right leg", dark, new Vector3(.095f, .41f + lift, 0), new Vector3(.13f, .69f, .15f));
-            actor.arm = Part(body, "Gesture", colors[(index + 1) % colors.Length],
-                new Vector3(.24f, 1.04f + lift, .025f), new Vector3(.13f, .45f, .13f));
-            if (activity == 1)
-            {
-                var wheel = new StageGeometry();
-                for (int wheelIndex = -1; wheelIndex <= 1; wheelIndex += 2)
-                for (int spoke = 0; spoke < 10; spoke++)
+                float z = i == 0 ? north - 4.72f : south + 4.72f;
+                var bike = new GameObject("Cyclist").transform;
+                bike.SetParent(transform, false);
+                var start = new Vector3(x, AlpineNetwork.CityLevel + .08f, z);
+                actors.Add(new StreetActor
                 {
-                    var angle = Quaternion.Euler(36 * spoke, 0, 0);
-                    wheel.Box(new Vector3(0, .33f, wheelIndex * .55f) + angle * Vector3.up * .29f,
-                        new Vector3(.078f, .085f, .2f), angle);
-                }
-                wheel.Create("Bicycle wheels", body, dark, shadows: false);
-                Part(body, "Bicycle frame", silver, new Vector3(0, .48f, 0), new Vector3(.08f, .11f, 1.16f));
+                    body = bike, start = start, end = start + Vector3.right * 22, phase = i * 2.3f,
+                    visual = new CyclistVisual(bike, rider, colors[(i + 1) % colors.Length], silver, dark)
+                });
             }
-            actors.Add(actor);
-        }
-
-        static Transform Part(Transform parent, string name, Material material, Vector3 position, Vector3 size)
-        {
-            var part = new StageGeometry();
-            part.Box(Vector3.zero, size, Quaternion.identity);
-            Transform renderer = part.Create(name, parent, material, shadows: false).transform;
-            renderer.localPosition = position;
-            return renderer;
         }
 
         void Update()
@@ -209,6 +176,11 @@ namespace Roadster
             Pose pose = agent.road.PoseAtDistance(agent.distance);
             Quaternion facing = agent.direction == 1 ? pose.rotation : pose.rotation * Quaternion.Euler(0, 180, 0);
             Vector3 position = pose.position + facing * Vector3.right * 2.05f;
+            if (agent.turnRemaining > 0)
+            {
+                position = Vector3.Lerp(position, agent.turnFrom, Mathf.SmoothStep(0, 1, agent.turnRemaining / 4));
+                facing = Quaternion.RotateTowards(agent.heading, facing, step * 100);
+            }
             Vector3 relative = Quaternion.Inverse(facing) * (player - position);
             bool yielding = Mathf.Abs(relative.x) < 3.1f && Mathf.Abs(relative.y) < 3 && relative.z > -1 && relative.z < 11;
             agent.position = position;
@@ -221,8 +193,26 @@ namespace Roadster
                 float gap = (other.distance - agent.distance) * agent.direction;
                 if (gap > 0 && gap < 11) { yielding = true; break; }
             }
-            agent.speed = Mathf.MoveTowards(agent.speed, yielding ? 0 : agent.cruise, step * (yielding ? 9 : 4));
-            agent.distance += agent.direction * step * agent.speed;
+            float target = agent.road.IsUrban ? Mathf.Min(8, agent.cruise) : agent.cruise;
+            if (agent.turnRemaining > 0) target = Mathf.Min(target, 5);
+            agent.speed = Mathf.MoveTowards(agent.speed, yielding ? 0 : target, step * (yielding ? 9 : 4));
+            float movement = step * agent.speed;
+            float previous = agent.distance;
+            agent.distance += agent.direction * movement;
+            agent.turnRemaining = Mathf.Max(0, agent.turnRemaining - movement);
+            if (navigation.Choose(agent.road, agent.direction, previous, agent.distance, agent.visits, trafficChoices,
+                    out TrafficNetwork.Leg exit, out float remaining))
+            {
+                if (exit.Road != agent.road)
+                {
+                    agent.turnFrom = position;
+                    agent.turnRemaining = 4;
+                }
+                agent.visits[exit.RouteIndex]++;
+                agent.road = exit.Road;
+                agent.direction = exit.Direction;
+                agent.distance = exit.Distance + exit.Direction * Mathf.Max(.04f, remaining);
+            }
             if (agent.distance < 0 || agent.distance > agent.road.Length) TurnTraffic(agent);
             bool visible = (player - position).sqrMagnitude < 175 * 175;
             if (agent.body.gameObject.activeSelf != visible)
@@ -239,36 +229,26 @@ namespace Roadster
                 agent.distance = Mathf.Repeat(agent.distance, agent.road.Length);
                 return;
             }
-            var endpoint = agent.direction == 1 ? agent.road.Center[^1] : agent.road.Center[0];
-            AlpineRoute selected = null;
-            int direction = 1;
-            foreach (AlpineRoute road in game.Network.Roads)
-            {
-                if (road == agent.road || road.IsLoop) continue;
-                if ((road.Center[0] - endpoint).sqrMagnitude < .4f) { selected = road; break; }
-                if ((road.Center[^1] - endpoint).sqrMagnitude < .4f) { selected = road; direction = -1; break; }
-            }
-            if (selected != null) { agent.road = selected; agent.direction = direction; }
-            else agent.direction *= -1;
-            agent.distance = agent.direction == 1 ? 2.5f : agent.road.Length - 2.5f;
+            agent.direction *= -1;
+            agent.distance = agent.direction == 1 ? .05f : agent.road.Length - .05f;
+            agent.turnFrom = agent.position;
+            agent.turnRemaining = 4;
         }
 
         static void MoveActor(StreetActor actor, Vector3 player, float seconds)
         {
-            bool talking = actor.activity == 2;
-            float cycle = (seconds + actor.phase) * (actor.activity == 1 ? .23f : .089f);
+            float cycle = (seconds + actor.phase) * .18f;
             Vector3 position = Vector3.Lerp(actor.start, actor.end, Mathf.PingPong(cycle, 1));
-            bool visible = (player - position).sqrMagnitude < 95 * 95;
+            bool visible = (player - position).sqrMagnitude < 100 * 100;
             if (actor.body.gameObject.activeSelf != visible) actor.body.gameObject.SetActive(visible);
             if (!visible) return;
-            if (talking) actor.body.rotation = Quaternion.Euler(0, actor.phase == 0 ? 90 : -90, 0);
-            else actor.body.rotation = Quaternion.LookRotation(((int)cycle % 2 == 0 ? 1 : -1) * (actor.end - actor.start));
-            actor.body.position = position;
-            float stride = talking ? 0 : Mathf.Sin(seconds * (actor.activity == 1 ? 10 : 8) + actor.phase) * 30;
-            actor.leftLeg.localRotation = Quaternion.Euler(stride, 0, 0);
-            actor.rightLeg.localRotation = Quaternion.Euler(-stride, 0, 0);
-            actor.arm.localRotation = Quaternion.Euler(talking ? -28 + Mathf.Sin(seconds * 3 + actor.phase) * 24 : -stride * .55f, 0, 0);
+            if (Physics.Raycast(position + Vector3.up * .5f, Vector3.down, out var contact, 1.35f, 1,
+                    QueryTriggerInteraction.Ignore))
+                position.y = contact.point.y + .012f;
+            Vector3 direction = ((int)cycle % 2 == 0 ? 1 : -1) * (actor.end - actor.start);
+            actor.body.SetPositionAndRotation(position,
+                Quaternion.RotateTowards(actor.body.rotation, Quaternion.LookRotation(direction), 19));
+            actor.visual.Animate(cycle * Vector3.Distance(actor.start, actor.end));
         }
-
     }
 }

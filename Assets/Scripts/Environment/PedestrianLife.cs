@@ -30,6 +30,7 @@ namespace Roadster
             public Vector3 Target, Look;
             public float Pace, Speed, Ground, Until, StepTime;
             public bool Crossing, Blocked, Startled;
+            public Transform[] UpperArms, Forearms, Hands, Feet;
         }
 
         readonly List<Person> people = new();
@@ -198,7 +199,17 @@ namespace Roadster
                 animator.applyRootMotion = false;
                 animator.cullingMode = AnimatorCullingMode.CullUpdateTransforms;
                 ConfigureLods(body);
-                people.Add(person = new Person { Body = body.transform, Animator = animator, Variant = variant });
+                var bones = body.GetComponentsInChildren<Transform>();
+                Transform Find(string name) => System.Array.Find(bones, bone =>
+                    bone.name.EndsWith(name, System.StringComparison.OrdinalIgnoreCase));
+                people.Add(person = new Person
+                {
+                    Body = body.transform, Animator = animator, Variant = variant,
+                    UpperArms = new[] { Find("LeftArm"), Find("RightArm") },
+                    Forearms = new[] { Find("LeftForeArm"), Find("RightForeArm") },
+                    Hands = new[] { Find("LeftHand"), Find("RightHand") },
+                    Feet = new[] { Find("LeftFoot"), Find("RightFoot") }
+                });
             }
             if (person == null)
                 foreach (Person candidate in people)
@@ -221,6 +232,35 @@ namespace Roadster
             person.Body.gameObject.SetActive(true);
             person.State = -1;
             Arrive(person, Time.time, index);
+        }
+
+        void LateUpdate()
+        {
+            foreach (Person person in people)
+            {
+                if (person.Area == null || person.Activity != Activity.Walk || person.Speed < .22f ||
+                    (person.Body.position - driver.position).sqrMagnitude > 55 * 55 ||
+                    !person.Feet[0] || !person.Feet[1]) continue;
+                float stride = Vector3.Dot(person.Feet[1].position - person.Feet[0].position, person.Body.forward);
+                for (int side = 0; side < 2; side++)
+                {
+                    Transform shoulder = person.UpperArms[side], elbow = person.Forearms[side], hand = person.Hands[side];
+                    if (!shoulder || !elbow || !hand) continue;
+                    float sign = side == 0 ? 1 : -1;
+                    float swing = Mathf.Clamp(stride * sign * 1.3f, -.56f, .56f);
+                    float weight = Mathf.InverseLerp(.22f, .84f, person.Speed);
+                    Vector3 hanging = person.Body.TransformDirection(new Vector3(-sign * .18f, -1, swing));
+                    AlignArm(shoulder, elbow.position, hanging, weight);
+                    Vector3 bend = person.Body.TransformDirection(new Vector3(sign * .08f, -1, swing + .24f));
+                    AlignArm(elbow, hand.position, bend, weight);
+                }
+            }
+        }
+
+        static void AlignArm(Transform bone, Vector3 joint, Vector3 direction, float weight)
+        {
+            Quaternion correction = Quaternion.FromToRotation(joint - bone.position, direction);
+            bone.rotation = Quaternion.Slerp(Quaternion.identity, correction, weight) * bone.rotation;
         }
 
         static void ConfigureLods(GameObject body)

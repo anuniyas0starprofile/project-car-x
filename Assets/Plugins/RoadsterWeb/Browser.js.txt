@@ -11,7 +11,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <label>Car colour <select id="room-color"><option>silver</option><option>cyan</option><option>red</option><option>gold</option><option>blue</option><option>green</option></select></label>
     </fieldset>
     <div id="room-join-actions">
-      <button id="room-quick">Quick join</button><button id="room-list">Public sessions</button>
+      <button id="room-quick">Join Multiplayer</button><button id="room-list">Public sessions</button>
       <div id="room-public-sessions" hidden></div>
       <fieldset><legend>Host a room</legend>
         <label>Room name <input id="room-title" maxlength="30" placeholder="Swiss Free Drive"></label>
@@ -29,6 +29,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <input id="room-invite" aria-label="Invite link" readonly hidden>
       <button id="room-copy">Copy invite link</button>
       <label><input type="checkbox" id="room-ready"> Ready to drive</label>
+      <div id="room-event"></div>
       <fieldset><legend>Drivers</legend><div id="room-drivers"></div></fieldset>
       <fieldset id="room-plan" hidden><legend>Plan a race</legend>
         <label>Route <select id="race-route"></select></label>
@@ -37,7 +38,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <label>Countdown <select id="race-timer"><option>5</option><option selected>8</option><option>12</option></select> seconds</label>
         <button id="race-create">Invite room to race</button>
       </fieldset>
-      <div id="room-event"></div><div id="room-results"></div>
+      <div id="room-results"></div>
       <button id="room-exit-race" hidden>Return to free drive</button><button id="room-leave">Leave session</button>
     </div>
   </section>`;
@@ -106,9 +107,17 @@ document.addEventListener('DOMContentLoaded', () => {
     clear();
     status.textContent = 'Connecting…';
     try {
-      const code = create ? (await request({ action: create, roomName: element('room-title').value,
-        public: element('room-public').checked })).code : (requested ?? codeField.value).trim().toUpperCase();
-      const { id, inviteBase, routes: availableRoutes } = await request({ action: 'join', code, name: name.value, color: color.value });
+      const profile = { name: name.value, color: color.value };
+      let code, entry;
+      if (create === 'quickJoin') {
+        entry = await request({ action: 'quickJoin', ...profile });
+        code = entry.code;
+      } else {
+        code = create ? (await request({ action: 'create', roomName: element('room-title').value,
+          public: element('room-public').checked })).code : (requested ?? codeField.value).trim().toUpperCase();
+        entry = await request({ action: 'join', code, ...profile });
+      }
+      const { id, inviteBase, routes: availableRoutes } = entry;
       session = { code, id };
       codeField.value = code;
       const url = urlFor(code);
@@ -129,7 +138,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   element('room-create').onclick = () => join('create');
   element('room-join').onclick = () => join();
-  element('room-quick').onclick = () => join('quick');
+  element('room-quick').onclick = () => join('quickJoin');
   element('room-public').onchange = event => {
     element('room-create').textContent = event.target.checked ? 'Create public room' : 'Create private room';
   };
@@ -193,7 +202,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function showEvent(data) {
     const { lobby: sessionInfo, event } = data;
     const next = JSON.stringify([event, sessionInfo?.self?.host, Boolean(data.race)]);
-    plan.hidden = !(sessionInfo?.self?.host && !event && !data.race && data.count > 1);
+    plan.hidden = !(sessionInfo?.self?.host && !sessionInfo.public && !event && !data.race && data.count > 1);
     if (next === eventKey) return;
     eventKey = next;
     notice.replaceChildren();
@@ -202,7 +211,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const legend = document.createElement('legend');
     legend.textContent = routes.find(route => route.id === event.route)?.title ?? 'Race invitation';
     const rules = document.createElement('p');
-    rules.textContent = (event.start ? 'West' : 'East') + ' grid · ' + event.laps + ' lap(s) · ' + event.countdown + ' second countdown';
+    rules.textContent = event.community
+      ? 'First 6 drivers · Sign-up closes in ' + event.remaining + ' s'
+      : (event.start ? 'West' : 'East') + ' grid · ' + event.laps + ' lap(s) · ' + event.countdown + ' second countdown';
     form.append(legend, rules);
     for (const driver of event.entrants) form.appendChild(driverRow(driver, driver.ready ? ' · Ready' : ' · Joined'));
     const button = (label, action, params, disabled = false) => {
@@ -215,7 +226,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (event.answer === 'joined') button('Ready to race', 'raceReply', { answer: 'ready' });
     if (!event.answer || event.answer === 'declined') button('Join race', 'raceReply', { answer: 'joined' });
     if (event.answer !== 'declined') button('Continue exploring', 'raceReply', { answer: 'declined' });
-    if (sessionInfo?.self?.host) {
+    if (sessionInfo?.self?.host && !event.community) {
       button('Start race', 'raceStart', {}, event.entrants.length < 2 || event.entrants.some(driver => !driver.ready));
       button('Cancel race', 'raceCancel', {});
     }
@@ -235,18 +246,24 @@ document.addEventListener('DOMContentLoaded', () => {
       drivers.replaceChildren();
       if (self) drivers.appendChild(driverRow({ ...self, color: data.color },
         ' · You' + (self.host ? ' · Host' : '') + (self.ready ? ' · Ready' : '')));
-      for (const driver of data.drivers) {
+      const ordered = [...data.drivers].sort((a, b) =>
+        Number(b.challenge || b.invite) - Number(a.challenge || a.invite) || Number(b.nearby) - Number(a.nearby));
+      for (const driver of ordered) {
         const row = driverRow(driver, ' #' + driver.id.slice(0, 5) +
           (driver.host ? ' · Host' : '') + (driver.ready ? ' · Ready' : '') + ' ');
-        if (!data.race && !driver.racing) {
+        if (!data.race && !driver.racing && (!data.lobby?.public || driver.nearby || driver.challenge)) {
           const button = document.createElement('button');
-          button.textContent = driver.invite ? 'Accept race' : 'Invite to race';
-          button.onclick = () => raceAction(driver.invite ? 'accept' : 'invite', { target: driver.id });
+          const community = data.lobby?.public;
+          button.textContent = community ? driver.challenge ? 'Accept nearby challenge' : 'Challenge nearby driver'
+            : driver.invite ? 'Accept race' : 'Invite to race';
+          button.onclick = () => raceAction(community
+            ? driver.challenge ? 'acceptNearby' : 'challengeNearby'
+            : driver.invite ? 'accept' : 'invite', { target: driver.id });
           row.appendChild(button);
         }
         drivers.appendChild(row);
       }
-      if (!data.race && data.drivers.some(driver => driver.invite)) lobby.open = true;
+      if (!data.race && data.drivers.some(driver => driver.invite || driver.challenge)) lobby.open = true;
     }
     showEvent(data);
     exitRace.hidden = !data.race;
@@ -271,6 +288,10 @@ document.addEventListener('DOMContentLoaded', () => {
     color() { return color.selectedIndex; },
     selectColor(index) { color.selectedIndex = index; },
     open() { lobby.open = true; },
+    enter() {
+      lobby.open = true;
+      if (!session && !new URLSearchParams(location.search).has('room')) join('quickJoin');
+    },
     leave() { lobby.querySelector('#room-leave').click(); lobby.open = false; },
     take() { const value = packet; packet = null; return value; },
     async sync(pose) {

@@ -11,6 +11,15 @@ namespace Roadster
         readonly Shader shader;
         readonly System.Random random = new(8119);
         public Material RoadSurface { get; private set; }
+        public Pose RaceBoardPose()
+        {
+            Pose roadside = network.Roads[0].GetPose(11);
+            Vector3 side = roadside.rotation * Vector3.right;
+            side.y = 0;
+            Vector3 position = roadside.position + side * 17;
+            position.y = Surface(position.x, position.z);
+            return new Pose(position, Quaternion.LookRotation(side.normalized));
+        }
 
         sealed class PineMeshes
         {
@@ -208,6 +217,7 @@ namespace Roadster
         {
             var asphalt = new StageGeometry();
             var shoulder = new StageGeometry();
+            var verge = new StageGeometry();
             var white = new StageGeometry();
             var center = new StageGeometry();
             var rails = new StageGeometry();
@@ -225,6 +235,16 @@ namespace Roadster
                 bool bayOpening = Mathf.Max(rightEdge, nextRightEdge) > AlpineRoute.HalfWidth;
                 asphalt.Quad(Edge(route, i, -4.5f, level), Edge(route, i + 1, -4.5f, level),
                     Edge(route, i + 1, nextRightEdge, level), Edge(route, i, rightEdge, level));
+                if (!route.OnBridge(i))
+                {
+                    bool sidewalk = route.IsUrban && !network.IsJunction(
+                        (route.Center[i] + route.Center[i + 1]) * .5f, 7.3f);
+                    float left = sidewalk ? -7 : -AlpineRoute.HalfWidth;
+                    float right = sidewalk ? 7 : rightEdge;
+                    float nextRight = sidewalk ? 7 : nextRightEdge;
+                    AddRoadVerge(route, verge, i, left, left, -1, level);
+                    AddRoadVerge(route, verge, i, right, nextRight, 1, level);
+                }
                 if (route.IsUrban)
                 {
                     BuildStreetSegment(route, i, pose, shoulder, white, center);
@@ -232,11 +252,9 @@ namespace Roadster
                 }
                 if (!junction)
                 {
-                    Ribbon(route, shoulder, i, -5.1f, -4.5f, level - .02f);
                     Ribbon(route, white, i, -4.11f, -4.00f, level + .016f);
                     if (!bayOpening)
                     {
-                        Ribbon(route, shoulder, i, 4.5f, 5.1f, level - .02f);
                         Ribbon(route, white, i, 4.00f, 4.11f, level + .016f);
                     }
                     if (route.Distance[i] % 9 < 3.8f)
@@ -293,6 +311,7 @@ namespace Roadster
                     tunnelLight.Box(Edge(route, i, 0, 4.49f), new Vector3(1.3f, .12f, .36f), pose.rotation);
             }
             asphalt.Create("Driveable asphalt", root, RoadSurface, true);
+            verge.Create("Graded roadside", root, Paint("Roadside gravel", "73756A"), true, false);
             shoulder.Create(route.IsUrban ? "City sidewalks" : "Road shoulders", root,
                 route.IsUrban ? Paint("Paving stone", "A9A3A0") : Paint("Shoulder", "7F7F72"), true);
             white.Create("Edge lines and bollards", root, Paint("Porcelain", "D7E2E4"), shadows: false);
@@ -305,6 +324,27 @@ namespace Roadster
             lamps.EnableKeyword("_EMISSION");
             lamps.SetColor("_EmissionColor", new Color(1.6f, .84f, .38f));
             tunnelLight.Create("Tunnel lights", root, lamps, shadows: false);
+        }
+
+        void AddRoadVerge(AlpineRoute route, StageGeometry mesh, int index, float first, float last, int side, float level)
+        {
+            Vector3 innerA = VergePoint(route, index, first - side * .035f, level, true);
+            Vector3 innerB = VergePoint(route, index + 1, last - side * .035f, level, true);
+            Vector3 outerA = VergePoint(route, index, first + side * 3.6f, level, false);
+            Vector3 outerB = VergePoint(route, index + 1, last + side * 3.6f, level, false);
+            if (side < 0) mesh.Quad(outerA, outerB, innerB, innerA);
+            else mesh.Quad(innerA, innerB, outerB, outerA);
+        }
+
+        Vector3 VergePoint(AlpineRoute route, int index, float lateral, float level, bool inner)
+        {
+            Vector3 point = Edge(route, index, lateral, level - .018f);
+            if (inner && route.IsUrban && Mathf.Abs(lateral) > 6.5f)
+                point.y = Edge(route, index, lateral, CurbHeight(route, index, Mathf.Sign(lateral) * 5.75f) - .025f).y;
+            if (!inner) point.y = Surface(point.x, point.z) - .13f;
+            if (network.Nearby(point, out var nearest) && nearest.Road != route && nearest.Distance < 4.6f)
+                point.y = Mathf.Min(point.y, nearest.Elevation - .08f);
+            return point;
         }
 
         void AddBarrier(Vector3 position, Quaternion rotation, float depth)
@@ -449,7 +489,8 @@ namespace Roadster
                 AlpineRoute road = stop.Road;
                 int index = stop.Index;
                 Quaternion direction = Quaternion.Euler(0, stop.RoadPose.rotation.eulerAngles.y, 0);
-                Vector3 pump = Edge(road, index, FlightFuelStop.BayEdge - .55f, 0);
+                int pumpIndex = road.IndexAtDistance(road.Distance[index] + 6.5f);
+                Vector3 pump = Edge(road, pumpIndex, stop.PavementEdge(pumpIndex) - .55f, 0);
                 var pumpGeometry = new StageGeometry();
                 pumpGeometry.Box(pump + Vector3.up * .59f, new Vector3(.7f, 1.18f, .58f), direction);
                 pumpGeometry.Create("Flight fuel pump", root, casePaint, true);
@@ -463,7 +504,8 @@ namespace Roadster
                         Ribbon(road, markers, i, edge - .15f, edge, .025f);
                 }
                 markers.Create("Fuel bay paint", root, accent, shadows: false);
-                RouteSign(new Pose(stop.RoadPose.position + road.Shoulder[index] * 5.1f, direction), "FLIGHT FUEL / G", accent);
+                RouteSign(new Pose(stop.RoadPose.position + road.Shoulder[index] * 8.6f -
+                    direction * Vector3.forward * 5, direction), "FLIGHT FUEL / G", accent);
             }
         }
 
@@ -506,7 +548,13 @@ namespace Roadster
             int lookout = 0;
             for (int i = 1; i < pass.SegmentCount; i++)
                 if (pass.Center[i].y > pass.Center[lookout].y) lookout = i;
-            Pose view = pass.GetPose(lookout);
+            BuildLookout(pass, lookout, "Axalp viewpoint", blue, stone, gravel);
+            BuildLookout(network.SummitRoad, network.SummitIndex, "Sunrise & sunset lookout", blue, stone, gravel);
+        }
+
+        void BuildLookout(AlpineRoute route, int lookout, string name, Material blue, Material stone, Material gravel)
+        {
+            Pose view = route.GetPose(lookout);
             Quaternion level = Quaternion.Euler(0, view.rotation.eulerAngles.y, 0);
             Vector3 right = level * Vector3.right;
             Vector3 forward = level * Vector3.forward;
@@ -515,16 +563,16 @@ namespace Roadster
             for (int i = lookout - 5; i < lookout + 5; i++)
             {
                 float a = LookoutEdge(i, lookout), b = LookoutEdge(i + 1, lookout);
-                Vector3 outer = Edge(pass, i, a, -.026f), nextOuter = Edge(pass, i + 1, b, -.026f);
-                deck.Quad(outer, nextOuter, Edge(pass, i + 1, -4.49f, -.026f), Edge(pass, i, -4.49f, -.026f));
+                Vector3 outer = Edge(route, i, a, -.013f), nextOuter = Edge(route, i + 1, b, -.013f);
+                deck.Quad(outer, nextOuter, Edge(route, i + 1, -4.49f, -.013f), Edge(route, i, -4.49f, -.013f));
                 if (i < lookout - 3 || i >= lookout + 3) continue;
                 Quaternion facing = Quaternion.LookRotation(nextOuter - outer, Vector3.up);
                 wall.Box((outer + nextOuter) * .5f + Vector3.up * .32f,
                     new Vector3(.42f, .8f, Vector3.Distance(outer, nextOuter) + .18f), facing);
             }
-            deck.Create("Axalp viewpoint pullout", root, gravel, true);
-            wall.Create("Axalp viewpoint wall", root, stone, true);
-            RouteSign(new Pose(view.position - forward * 12 - right * 11.6f, level), "Axalp Viewpoint", blue);
+            deck.Create(name + " pullout", root, gravel, true);
+            wall.Create(name + " wall", root, stone, true);
+            RouteSign(new Pose(view.position - forward * 12 - right * 11.6f, level), name, blue);
         }
 
         static float LookoutEdge(int sample, int overlook) =>

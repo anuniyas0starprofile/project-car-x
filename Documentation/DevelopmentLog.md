@@ -130,3 +130,10 @@
 - Added an in-car view with a dashboard and a steering wheel driven by the front-wheel steering angle. The camera control cycles through chase, bonnet and cockpit views.
 - Added tire marks during slides and heavy braking, dust on loose ground and spray on wet pavement. Rain gradually reduces forward and lateral tire stiffness and increases the pavement's gloss.
 - Built Unity Web and verified all three cameras, wet driving, burnout, recovery, a 5.1 m hover and assisted landing in Chrome. A separate two-player Chrome run verified paint selection, Quick Join, and the configured flight race through takeoff and return to free drive.
+
+## Road edges, traffic, summit and public races
+
+- Graded the road verges and cleared the middle of the Brienz fuel bay by moving its pump and sign. The fuel bay passed 29 height probes and the full network passed 14,700 pavement probes. The bonnet and cockpit cameras now follow the car directly, including when switching views while driving.
+- Replaced the box-shaped sedan, bus and lorry with original Blender models. Added junction routing for NPC traffic. In Unity, one simulated driver reached all 28 roads, including the new Summit Hairpins route.
+- Corrected the walking arm swing after sampling the source animation. Cyclists use a human rig, rounded tires, moving pedals and a seated riding pose. Added a hilltop sunrise and sunset lookout, cloud buildup, and rain intensity that ramps in and out.
+- Multiplayer now assigns drivers to shared public rooms of up to 100 drivers and opens another room when needed. A local API test admitted 201 drivers across rooms of 100, 100 and 1. Nearby challenges open a six-place public signup. Live positions and standings are available on the board at Brienz Lakeside while the race runs on Ridge Circuit.

@@ -55,6 +55,7 @@ namespace RoadsterEditor
                     pineGroves++;
                     if (!renderer.GetComponent<Collider>()) unprotectedPines++;
                 }
+                CheckFuelBayApproach(network.FuelStops[0]);
                 Debug.Log($"Swiss audit: {network.Roads.Length} roads over {network.Length:F1} m. " +
                     $"{probes - failures}/{probes} pavement samples, {network.Junctions.Length - junctionFailures}/" +
                     $"{network.Junctions.Length} junction centres, worst passing surface offset {worst:F3} m. " +
@@ -65,11 +66,77 @@ namespace RoadsterEditor
             finally { Object.DestroyImmediate(root); }
         }
 
+        static void CheckFuelBayApproach(FlightFuelStop stop)
+        {
+            Vector3 origin = stop.RoadPose.position, side = stop.Road.Shoulder[stop.Index];
+            float previous = origin.y;
+            float steepest = 0;
+            int checkedPoints = 0;
+            string steepestSurface = "";
+            for (float offset = 9.5f; offset <= 15.1f; offset += .2f)
+            {
+                if (!Physics.Raycast(origin + side * offset + Vector3.up * 2, Vector3.down,
+                        out var hit, 3.4f, 1, QueryTriggerInteraction.Ignore))
+                    throw new System.InvalidOperationException("No ground on the Brienz fuel bay return path.");
+                float change = Mathf.Abs(hit.point.y - previous);
+                if (checkedPoints++ > 0 && change > steepest)
+                {
+                    steepest = change;
+                    steepestSurface = $"{hit.collider.name} at offset {offset:F1} m";
+                }
+                previous = hit.point.y;
+            }
+            if (steepest > .24f)
+                throw new System.InvalidOperationException($"Brienz fuel bay still has a {steepest:F2} m step at {steepestSurface}.");
+            Debug.Log($"Brienz fuel bay return path passed {checkedPoints} height probes. Largest adjacent rise: {steepest:F2} m.");
+        }
+
         public static void AuditAndBuildWeb()
         {
             Run();
             ValidateVehicleContact();
+            ValidateTrafficRoutes();
             PrototypeBuild.BuildWeb();
+        }
+
+        public static void ValidateTrafficRoutes()
+        {
+            var world = new AlpineNetwork();
+            var traffic = new TrafficNetwork(world);
+            var random = new System.Random(7426);
+            var visits = new int[world.Roads.Length];
+            var road = world.Roads[0];
+            int direction = 1, switches = 0;
+            float distance = 24;
+            visits[0] = 1;
+            for (int tick = 0; tick < 250000; tick++)
+            {
+                float after = distance + direction * .87f;
+                if (traffic.Choose(road, direction, distance, after, visits, random, out var leg, out float rest))
+                {
+                    if (road != leg.Road) switches++;
+                    road = leg.Road;
+                    direction = leg.Direction;
+                    after = leg.Distance + direction * Mathf.Max(rest, .04f);
+                    visits[leg.RouteIndex]++;
+                }
+                if (road.IsLoop) after = Mathf.Repeat(after, road.Length);
+                else if (after < 0 || after > road.Length)
+                {
+                    direction *= -1;
+                    after = direction == 1 ? .05f : road.Length - .05f;
+                }
+                distance = after;
+            }
+            for (int i = 0; i < visits.Length; i++)
+                if (visits[i] == 0) throw new System.InvalidOperationException($"Traffic did not reach {world.Roads[i].Name}.");
+            foreach (string model in new[] { "TouringSedan", "DeliveryLorry", "CityBus" })
+            {
+                var prefab = Resources.Load<GameObject>("Traffic/" + model);
+                if (!prefab || prefab.GetComponentsInChildren<MeshRenderer>().Length != 7)
+                    throw new System.InvalidOperationException($"{model} requires seven batched mesh finishes.");
+            }
+            Debug.Log($"One simulated vehicle reached all {visits.Length} roads with {switches} route changes. All three traffic models imported.");
         }
 
         static void ValidateVehicleContact()
