@@ -48,11 +48,11 @@ Open **Settings** from the title or pause menu to adjust master, motor and thrus
 
 ## Play with friends
 
-1. Open **Friends & races**. Enter a driver name, pick a car color, and choose **Create room**.
-2. Share the invite link. Friends can also open the same game server and paste the room code. Once everyone has joined, pick the same starting point to meet on the road.
-3. To race, choose **Invite to race** beside another driver. Once they accept, both drivers move to the private Ridge Circuit. Pass all four checkpoints in order, then choose **Return to free drive**.
+1. Open **Multiplayer** or **Friends & races** and set your driver name and paint colour.
+2. Create a private room and copy its invite link, or find an open room under **Public Sessions**. Friends can also paste the room code. Pick the same destination to meet in free drive.
+3. With at least two drivers in the room, the host can choose a course, starting grid, lap count and countdown. Join the invitation and mark yourself ready. Drivers who continue exploring stay in the Swiss world. The **Invite to race** action also starts a direct Ridge Circuit duel when the other driver accepts.
 
-Each room supports up to 12 drivers. Friends’ cars show their names and paint colors. Their poses are synchronized, and player cars can overlap. Traffic is simulated locally. Each race is a timed duel with a server countdown and results. Rooms are held in server memory for the current play session.
+Each room holds up to 12 drivers. Names and paint colours appear on the live roster and on cars nearby. The server checks checkpoint order and altitude from the synchronized car poses. Traffic is simulated locally, and rooms last for the current server session.
 
 For same-Wi-Fi play, start one Node server with both local and Wi-Fi listeners. Replace the example address with your PC’s Wi-Fi IPv4 address from `ipconfig`. The PC can open **localhost:8080**, and friends can open the Wi-Fi address or use the generated invite.
 

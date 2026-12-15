@@ -19,7 +19,7 @@ namespace Roadster
         InvitationTrack track;
         string raceId;
         Pose raceReturn;
-        int raceLane, raceGates;
+        int raceLane, raceGates, raceTotal, racePosition, raceDrivers;
         float raceCountdown;
         bool raceFinished;
 
@@ -36,7 +36,8 @@ namespace Roadster
         public SessionState State { get; private set; }
         public bool InRace => !string.IsNullOrEmpty(raceId);
         public string RaceCaption => raceFinished ? "Finished · Results in Friends" : raceCountdown > 0
-            ? "Start in " + Mathf.CeilToInt(raceCountdown) : $"Ridge Circuit · Checkpoint {raceGates + 1}/4";
+            ? "Start in " + Mathf.CeilToInt(raceCountdown) : $"P{racePosition}/{raceDrivers} · Gate {raceGates + 1}/{raceTotal}";
+        public Vector2 RaceMapRadius => track.MapRadius;
         public FuelService FuelStatus { get; private set; }
         public enum SessionState { Arrival, Driving, Paused, AudioSettings }
         public enum FuelService { Away, Park, Ready, Refueling, Full }
@@ -148,7 +149,7 @@ namespace Roadster
             if (InRace)
             {
                 if (input.ResetPressed || InvitationTrack.Outside(car.transform.position)) Recover(track.Spawn(raceLane, raceGates));
-                CurrentRoad = "Private Ridge Circuit";
+                CurrentRoad = track.Title;
                 return;
             }
             Vector3 position = car.transform.position;
@@ -254,7 +255,8 @@ namespace Roadster
 #endif
         }
 
-        public void SetRoomRace(string id, int lane, int gates, float countdown, bool finished)
+        public void SetRoomRace(string id, int lane, int gates, float countdown, bool finished,
+            string route, int start, int total, int position, int drivers)
         {
             if (string.IsNullOrEmpty(id))
             {
@@ -262,6 +264,7 @@ namespace Roadster
                 track.SetVisible(false);
                 raceId = null;
                 input.FlightAllowed = true;
+                input.JumpAllowed = true;
                 Recover(raceReturn);
                 Begin();
                 return;
@@ -270,13 +273,23 @@ namespace Roadster
             raceGates = gates;
             raceCountdown = countdown;
             raceFinished = finished;
+            raceTotal = total;
+            racePosition = position;
+            raceDrivers = drivers;
             if (id != raceId)
             {
                 raceReturn = new Pose(car.transform.position, car.transform.rotation);
                 raceId = id;
-                track ??= new InvitationTrack(transform, surfaceShader);
+                if (track == null || track.Route != route || track.StartingPoint != start)
+                {
+                    track?.Destroy();
+                    track = new InvitationTrack(transform, surfaceShader, route ?? "ridge", start);
+                }
                 track.SetVisible(true);
-                input.FlightAllowed = false;
+                input.FlightAllowed = track.FlightAllowed;
+                input.JumpAllowed = track.JumpAllowed;
+                if (track.FlightAllowed || track.JumpAllowed) Flight.RefillFuel(1);
+                chase.Preview = false;
                 Recover(track.Spawn(raceLane, 0));
                 Begin();
             }

@@ -1,0 +1,9 @@
+{
+  "routes": [
+    { "id": "ridge", "title": "Ridge Circuit", "radiusX": 112, "radiusZ": 70, "rise": 0, "maxLaps": 5, "checks": 4 },
+    { "id": "sprint", "title": "Lakeside Sprint", "radiusX": 124, "radiusZ": 63, "rise": 0, "maxLaps": 1, "checks": 3 },
+    { "id": "mountain", "title": "Axalp Climb", "radiusX": 108, "radiusZ": 66, "rise": 19, "maxLaps": 1, "checks": 3 },
+    { "id": "jump", "title": "Thruster Jump Trial", "radiusX": 112, "radiusZ": 76, "rise": 0, "maxLaps": 1, "checks": 4, "jump": true },
+    { "id": "flight", "title": "Alpine Flight Trial", "radiusX": 116, "radiusZ": 79, "rise": 0, "maxLaps": 1, "checks": 4, "flight": true }
+  ]
+}

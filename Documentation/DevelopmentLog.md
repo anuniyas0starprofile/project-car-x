@@ -111,3 +111,9 @@
 - Added an animated lakeside title camera, a destination picker, a Swiss route map, a garage with six shared paint choices, and menu access to multiplayer, settings and exit. Existing keyboard route shortcuts remain available.
 - The Settings panel offers Auto, Sharp and Smooth graphics, camera selection, and the existing audio and touch preferences. On the phone HUD, the mini-map and weather panel sit below Reset.
 - Chrome verified the title navigation, selection of cyan paint, graphics and bonnet camera controls, multiplayer room creation and exit, and the Interlaken spawn from Play.
+
+## Development Prompt 3 · Phase C
+
+- Added Quick Join, a public session browser, named private and public rooms, profile editing, live paint colours, host and ready indicators, and copyable invites.
+- Hosts can configure Ridge Circuit, Lakeside Sprint, Axalp Climb, Thruster Jump Trial and Alpine Flight Trial, with a choice of starting grid, applicable lap count and countdown. Players can join and ready up or continue free drive. Direct two-player Ridge Circuit challenges remain available.
+- The room server tracks ordered gates, altitude checks, standings and finish times from synced car poses. Unity checked 120 starting slots across the five courses. Room API checks covered all presets, a two-lap race, finish results, race isolation and free-drive return. Two Chrome players used Quick Join, entered a configured flight race, took off and returned to the Swiss world.

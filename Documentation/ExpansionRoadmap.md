@@ -6,7 +6,7 @@ This roadmap follows the original Web verification and Android preparation miles
 2. Grow the Swiss region. Interlaken, Zürich Quarter, Lucerne Old Town, and Sandstone Dunes share one road network. Extend navigable world streaming as the region grows.
 3. Grow traffic and world conditions. The current build has local street traffic, cyclists, animated pedestrians, pedestrian signals, and a day and weather cycle. Expand ground traffic routing and junction behaviour, then build AI flying traffic.
 4. Expand the Swiss map into a global destination selector. Build the first Indian routes around Kerala, then use the same region structure for additional cities and countries.
-5. Grow multiplayer. The Web prototype supports named rooms, synchronized car poses, and private head-to-head races. Upcoming work includes configurable races, reconnecting to a session, dedicated hosting and a shared traffic simulation.
+5. Grow multiplayer. The Web prototype supports named public and private rooms, synchronized car poses, and configurable races. Upcoming work includes reconnecting to a session, dedicated hosting and a shared traffic simulation.
 
 [Development Prompt 3's Phase A audit](DevelopmentPrompt3Audit.md) records the current Swiss road, collision, multiplayer and visual findings, with the corresponding phase for each fix.
 

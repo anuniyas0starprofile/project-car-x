@@ -133,6 +133,7 @@ namespace RoadsterEditor
             page = page.Replace("</head>", "  <script src=\"roadster-browser.js\" defer></script>\n  </head>");
             File.WriteAllText(path, page);
             File.Copy("Assets/Plugins/RoadsterWeb/Browser.js.txt", Path.Combine(outputPath, "roadster-browser.js"), true);
+            File.Copy("Assets/Resources/RaceRules.json", Path.Combine(outputPath, "race-rules.json"), true);
         }
     }
 }

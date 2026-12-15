@@ -8,6 +8,7 @@ namespace Roadster
         public float Steering { get; private set; }
         public bool Locked { get; set; } = true;
         public bool FlightAllowed { get; set; } = true;
+        public bool JumpAllowed { get; set; } = true;
         public bool ResetPressed { get; private set; }
         public bool CameraPressed { get; private set; }
         public bool RefuelPressed { get; private set; }
@@ -46,7 +47,7 @@ namespace Roadster
 
         public void ConsumeFlightCommands(out bool jump, out bool flight)
         {
-            jump = !Locked && FlightAllowed && jumpRequested;
+            jump = !Locked && JumpAllowed && jumpRequested;
             flight = !Locked && FlightAllowed && flightRequested;
             jumpRequested = flightRequested = false;
         }

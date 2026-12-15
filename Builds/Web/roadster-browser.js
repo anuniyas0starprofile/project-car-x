@@ -4,7 +4,43 @@ document.addEventListener('DOMContentLoaded', () => {
   document.head.appendChild(css);
   const lobby = document.createElement('details');
   lobby.id = 'roadster-friends';
-  lobby.innerHTML = '<summary>Friends &amp; races</summary><section><label>Name <input id="room-name" maxlength="18" placeholder="Driver"></label><label>Car color <select id="room-color"><option>silver</option><option>cyan</option><option>red</option><option>gold</option><option>blue</option><option>green</option></select></label><label>Room code <input id="room-code" maxlength="8" autocomplete="off" spellcheck="false"></label><button id="room-create">Create room</button><button id="room-join">Join</button><button id="room-leave">Leave room</button><input id="room-invite" aria-label="Invite link" readonly hidden><p id="room-status" role="status">Create a room or open a friend’s invite.</p><div id="room-drivers"></div><div id="room-results"></div><button id="room-exit-race" hidden>Return to free drive</button></section>';
+  css.textContent += '#roadster-friends{width:min(418px,94vw)}#roadster-friends section{max-height:calc(100dvh - 62px);overflow:auto;background:#10232ff5}#roadster-friends fieldset{border:0;border-top:1px solid #46616d;margin:10px 0 4px;padding:8px 0 0}#roadster-friends legend{color:#a8dbe6;padding-right:8px}#roadster-friends input[type=checkbox]{width:auto}#roadster-friends select{color:#e8f6fb;background:#203d4e;padding:5px;border:1px solid #678694;border-radius:4px;font:inherit}#roadster-friends button:hover{background:#365a6e}#roadster-friends button:disabled{opacity:.55;cursor:default}#room-lobby-title{color:#c3eef2;font-size:16px;margin:9px 0 2px}#room-drivers>div,#room-event>p{margin:4px 0}#roadster-friends .swatch{display:inline-block;width:11px;height:11px;border-radius:50%;border:1px solid #d9e9ee;margin-right:6px}';
+  lobby.innerHTML = `<summary>Friends &amp; races</summary><section>
+    <fieldset><legend>Player profile</legend>
+      <label>Name <input id="room-name" maxlength="18" placeholder="Driver"></label>
+      <label>Car colour <select id="room-color"><option>silver</option><option>cyan</option><option>red</option><option>gold</option><option>blue</option><option>green</option></select></label>
+    </fieldset>
+    <div id="room-join-actions">
+      <button id="room-quick">Quick join</button><button id="room-list">Public sessions</button>
+      <div id="room-public-sessions" hidden></div>
+      <fieldset><legend>Host a room</legend>
+        <label>Room name <input id="room-title" maxlength="30" placeholder="Swiss Free Drive"></label>
+        <label><input type="checkbox" id="room-public"> List in Public Sessions</label>
+        <button id="room-create">Create private room</button>
+      </fieldset>
+      <fieldset><legend>Join a friend</legend>
+        <label>Room code <input id="room-code" maxlength="8" autocomplete="off" spellcheck="false"></label>
+        <button id="room-join">Join by code</button>
+      </fieldset>
+    </div>
+    <p id="room-status" role="status">Create a room or open a friend’s invite.</p>
+    <div id="room-active" hidden>
+      <h2 id="room-lobby-title"></h2>
+      <input id="room-invite" aria-label="Invite link" readonly hidden>
+      <button id="room-copy">Copy invite link</button>
+      <label><input type="checkbox" id="room-ready"> Ready to drive</label>
+      <fieldset><legend>Drivers</legend><div id="room-drivers"></div></fieldset>
+      <fieldset id="room-plan" hidden><legend>Plan a race</legend>
+        <label>Route <select id="race-route"></select></label>
+        <label>Starting grid <select id="race-start"><option value="0">East</option><option value="1">West</option></select></label>
+        <label>Laps <select id="race-laps"></select></label>
+        <label>Countdown <select id="race-timer"><option>5</option><option selected>8</option><option>12</option></select> seconds</label>
+        <button id="race-create">Invite room to race</button>
+      </fieldset>
+      <div id="room-event"></div><div id="room-results"></div>
+      <button id="room-exit-race" hidden>Return to free drive</button><button id="room-leave">Leave session</button>
+    </div>
+  </section>`;
   document.body.appendChild(lobby);
 
   const status = lobby.querySelector('#room-status');
@@ -15,6 +51,20 @@ document.addEventListener('DOMContentLoaded', () => {
   const drivers = lobby.querySelector('#room-drivers');
   const results = lobby.querySelector('#room-results');
   const exitRace = lobby.querySelector('#room-exit-race');
+  const element = id => lobby.querySelector('#' + id);
+  const active = element('room-active');
+  const joinActions = element('room-join-actions');
+  const ready = element('room-ready');
+  const notice = element('room-event');
+  const plan = element('room-plan');
+  const course = element('race-route');
+  const laps = element('race-laps');
+  let routes = [], eventKey = '', activeRace = null;
+  const swatches = { silver: '#aebfc8', cyan: '#23aaaf', red: '#c62d32', gold: '#e9ab2d', blue: '#426dcb', green: '#388f61' };
+  try { name.value = localStorage.getItem('roadster-display-name') ?? ''; } catch { /* Private browser storage. */ }
+  name.addEventListener('change', () => {
+    try { localStorage.setItem('roadster-display-name', name.value); } catch { /* Private browser storage. */ }
+  });
   let session, packet, busy = false, joining = false;
   let lastPose = null, lastSync = 0;
   let rosterKey = '', resultKey = '';
@@ -37,7 +87,12 @@ document.addEventListener('DOMContentLoaded', () => {
     drivers.replaceChildren();
     results.replaceChildren();
     exitRace.hidden = true;
-    rosterKey = resultKey = '';
+    active.hidden = true;
+    joinActions.hidden = false;
+    ready.checked = false;
+    notice.replaceChildren();
+    activeRace = null;
+    rosterKey = resultKey = eventKey = '';
   }
   function urlFor(code) {
     const url = new URL(location.href);
@@ -45,14 +100,15 @@ document.addEventListener('DOMContentLoaded', () => {
     else url.searchParams.delete('room');
     return url;
   }
-  async function join(create) {
+  async function join(create, requested) {
     if (joining) return;
     joining = true;
     clear();
     status.textContent = 'Connecting…';
     try {
-      const code = create ? (await request({ action: 'create' })).code : codeField.value.trim().toUpperCase();
-      const { id, inviteBase } = await request({ action: 'join', code, name: name.value, color: color.value });
+      const code = create ? (await request({ action: create, roomName: element('room-title').value,
+        public: element('room-public').checked })).code : (requested ?? codeField.value).trim().toUpperCase();
+      const { id, inviteBase, routes: availableRoutes } = await request({ action: 'join', code, name: name.value, color: color.value });
       session = { code, id };
       codeField.value = code;
       const url = urlFor(code);
@@ -60,14 +116,40 @@ document.addEventListener('DOMContentLoaded', () => {
       invite.value = inviteBase && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
         ? new URL(url.pathname + url.search, inviteBase).href : url.href;
       invite.hidden = false;
+      active.hidden = false;
+      joinActions.hidden = true;
+      routes = availableRoutes ?? [];
+      course.replaceChildren(...routes.map(route => new Option(route.title, route.id)));
+      populateLaps();
       status.textContent = 'Room ' + code + ' · Share the link';
       document.querySelector('canvas')?.focus();
     } catch (error) {
       status.textContent = error.status ? error.message : 'Room server unavailable.';
     } finally { joining = false; }
   }
-  lobby.querySelector('#room-create').onclick = () => join(true);
-  lobby.querySelector('#room-join').onclick = () => join(false);
+  element('room-create').onclick = () => join('create');
+  element('room-join').onclick = () => join();
+  element('room-quick').onclick = () => join('quick');
+  element('room-public').onchange = event => {
+    element('room-create').textContent = event.target.checked ? 'Create public room' : 'Create private room';
+  };
+  element('room-list').onclick = async () => {
+    const sessions = element('room-public-sessions');
+    sessions.hidden = false;
+    sessions.textContent = 'Finding public sessions…';
+    try {
+      const data = await request({ action: 'list' });
+      sessions.replaceChildren();
+      if (!data.rooms.length) sessions.textContent = 'No public sessions yet.';
+      for (const room of data.rooms) {
+        const button = document.createElement('button');
+        button.textContent = room.name + ' · ' + room.count + '/' + room.maximum;
+        button.disabled = room.count >= room.maximum;
+        button.onclick = () => join(null, room.code);
+        sessions.appendChild(button);
+      }
+    } catch (error) { sessions.textContent = error.message; }
+  };
   lobby.querySelector('#room-leave').onclick = () => {
     if (joining) return;
     clear();
@@ -75,33 +157,98 @@ document.addEventListener('DOMContentLoaded', () => {
     status.textContent = 'Room left.';
   };
   invite.onclick = () => invite.select();
-  async function raceAction(action, target) {
+  element('room-copy').onclick = async () => {
+    invite.select();
+    try {
+      await navigator.clipboard.writeText(invite.value);
+      status.textContent = 'Invite copied.';
+    } catch { document.execCommand('copy'); }
+  };
+  function populateLaps() {
+    const max = routes.find(route => route.id === course.value)?.maxLaps ?? 1;
+    laps.replaceChildren(...Array.from({ length: max }, (_, i) => new Option(String(i + 1))));
+  }
+  course.onchange = populateLaps;
+  element('race-create').onclick = () => raceAction('propose', {
+    route: course.value, start: Number(element('race-start').value), laps: Number(laps.value),
+    countdown: Number(element('race-timer').value)
+  });
+  async function raceAction(action, params = {}) {
     if (!session) return;
     try {
-      await request({ action, target, ...session });
+      await request({ action, ...params, ...session });
       if (action === 'invite') status.textContent = 'Race invite sent.';
       if (action === 'accept' || action === 'exitRace') lobby.open = false;
     } catch (error) { status.textContent = error.message; }
   }
   exitRace.onclick = () => raceAction('exitRace');
+  function driverRow(driver, suffix = '') {
+    const row = document.createElement('div');
+    const swatch = document.createElement('span');
+    swatch.className = 'swatch';
+    swatch.style.backgroundColor = swatches[driver.color] || swatches.silver;
+    row.append(swatch, driver.name + suffix);
+    return row;
+  }
+  function showEvent(data) {
+    const { lobby: sessionInfo, event } = data;
+    const next = JSON.stringify([event, sessionInfo?.self?.host, Boolean(data.race)]);
+    plan.hidden = !(sessionInfo?.self?.host && !event && !data.race && data.count > 1);
+    if (next === eventKey) return;
+    eventKey = next;
+    notice.replaceChildren();
+    if (!event || data.race) return;
+    const form = document.createElement('fieldset');
+    const legend = document.createElement('legend');
+    legend.textContent = routes.find(route => route.id === event.route)?.title ?? 'Race invitation';
+    const rules = document.createElement('p');
+    rules.textContent = (event.start ? 'West' : 'East') + ' grid · ' + event.laps + ' lap(s) · ' + event.countdown + ' second countdown';
+    form.append(legend, rules);
+    for (const driver of event.entrants) form.appendChild(driverRow(driver, driver.ready ? ' · Ready' : ' · Joined'));
+    const button = (label, action, params, disabled = false) => {
+      const item = document.createElement('button');
+      item.textContent = label;
+      item.disabled = disabled;
+      item.onclick = () => raceAction(action, params);
+      form.appendChild(item);
+    };
+    if (event.answer === 'joined') button('Ready to race', 'raceReply', { answer: 'ready' });
+    if (!event.answer || event.answer === 'declined') button('Join race', 'raceReply', { answer: 'joined' });
+    if (event.answer !== 'declined') button('Continue exploring', 'raceReply', { answer: 'declined' });
+    if (sessionInfo?.self?.host) {
+      button('Start race', 'raceStart', {}, event.entrants.length < 2 || event.entrants.some(driver => !driver.ready));
+      button('Cancel race', 'raceCancel', {});
+    }
+    notice.appendChild(form);
+    if (!event.answer) lobby.open = true;
+  }
   function showRace(data) {
-    const next = JSON.stringify({ roster: data.drivers, racing: Boolean(data.race) });
+    const raceId = data.race?.id ?? null;
+    if (raceId && raceId !== activeRace) lobby.open = false;
+    activeRace = raceId;
+    const self = data.lobby?.self;
+    if (data.lobby) element('room-lobby-title').textContent = data.lobby.name + ' · ' + data.lobby.code +
+      ' · ' + data.count + '/' + data.lobby.maximum;
+    const next = JSON.stringify({ self, roster: data.drivers, racing: Boolean(data.race), color: data.color });
     if (next !== rosterKey) {
       rosterKey = next;
       drivers.replaceChildren();
+      if (self) drivers.appendChild(driverRow({ ...self, color: data.color },
+        ' · You' + (self.host ? ' · Host' : '') + (self.ready ? ' · Ready' : '')));
       for (const driver of data.drivers) {
-        const row = document.createElement('div');
-        row.textContent = driver.name + ' #' + driver.id.slice(0, 5) + ' ';
+        const row = driverRow(driver, ' #' + driver.id.slice(0, 5) +
+          (driver.host ? ' · Host' : '') + (driver.ready ? ' · Ready' : '') + ' ');
         if (!data.race && !driver.racing) {
           const button = document.createElement('button');
           button.textContent = driver.invite ? 'Accept race' : 'Invite to race';
-          button.onclick = () => raceAction(driver.invite ? 'accept' : 'invite', driver.id);
+          button.onclick = () => raceAction(driver.invite ? 'accept' : 'invite', { target: driver.id });
           row.appendChild(button);
         }
         drivers.appendChild(row);
       }
       if (!data.race && data.drivers.some(driver => driver.invite)) lobby.open = true;
     }
+    showEvent(data);
     exitRace.hidden = !data.race;
     const nextResults = JSON.stringify(data.race?.results ?? []);
     if (nextResults === resultKey) return;
@@ -109,7 +256,8 @@ document.addEventListener('DOMContentLoaded', () => {
     results.replaceChildren();
     for (const [index, result] of (data.race?.results ?? []).entries()) {
       const row = document.createElement('p');
-      row.textContent = (index + 1) + '. ' + result.name + ' · ' + result.seconds.toFixed(1) + ' s';
+      row.textContent = (index === 0 ? 'Winner · ' : (index + 1) + '. ') +
+        result.name + ' · ' + result.seconds.toFixed(1) + ' s';
       results.appendChild(row);
     }
     if (data.race?.finished) lobby.open = true;
@@ -132,7 +280,8 @@ document.addEventListener('DOMContentLoaded', () => {
       busy = true;
       lastSync = Date.now();
       try {
-        const data = await request({ action: 'sync', ...current, pose, color: color.value });
+        const data = await request({ action: 'sync', ...current, pose, color: color.value,
+          name: name.value, ready: ready.checked });
         if (session !== current) return;
         packet = JSON.stringify(data);
         status.textContent = 'Room ' + current.code + ' · ' + data.count + (data.count === 1 ? ' driver' : ' drivers');

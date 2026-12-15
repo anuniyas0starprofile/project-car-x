@@ -65,6 +65,36 @@ namespace RoadsterEditor
 
         static readonly float[] LaneSamples = { -4.2f, -2.1f, 0, 2.1f, 4.2f };
 
+        [MenuItem("Roadster/Audit Race Starting Grids", priority = 12)]
+        public static void RunRaceGrids()
+        {
+            string[] routes = { "ridge", "sprint", "mountain", "jump", "flight" };
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            foreach (string route in routes)
+            for (int start = 0; start < 2; start++)
+            {
+                var root = new GameObject("Temporary race grid audit");
+                try
+                {
+                    var track = new InvitationTrack(root.transform, shader, route, start);
+                    Physics.SyncTransforms();
+                    var grid = new Vector3[12];
+                    for (int lane = 0; lane < grid.Length; lane++)
+                    {
+                        grid[lane] = track.Spawn(lane, 0).position;
+                        if (!Physics.Raycast(grid[lane] + Vector3.up * .15f, Vector3.down, out RaycastHit hit,
+                                .6f, 1, QueryTriggerInteraction.Ignore) || hit.collider.name != "Circuit asphalt")
+                            throw new System.InvalidOperationException($"{route}/{start}, grid slot {lane + 1} has no starting pavement.");
+                        for (int other = 0; other < lane; other++)
+                            if (Vector3.Distance(grid[lane], grid[other]) < 2.15f)
+                                throw new System.InvalidOperationException($"{route}/{start} has overlapping starting slots.");
+                    }
+                }
+                finally { Object.DestroyImmediate(root); }
+            }
+            Debug.Log("Validated 120 starting slots on five race courses and both starting grids.");
+        }
+
         static bool Pavement(Vector3 point, out RaycastHit hit)
         {
             return Physics.Raycast(point + Vector3.up * 1.3f, Vector3.down, out hit, 2.5f, 1, QueryTriggerInteraction.Ignore) &&

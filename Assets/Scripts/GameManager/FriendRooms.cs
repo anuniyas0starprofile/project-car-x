@@ -17,8 +17,8 @@ namespace Roadster
         [Serializable]
         sealed class RaceState
         {
-            public string id;
-            public int lane, gate;
+            public string id, route;
+            public int lane, gate, start, total, position, drivers;
             public float countdown;
             public bool finished;
         }
@@ -157,7 +157,9 @@ namespace Roadster
             Connected = snapshot.count > 0;
             if (Connected) clockOffset = snapshot.seconds - Time.unscaledTime;
             RaceState race = snapshot.race;
-            game.SetRoomRace(race?.id, race?.lane ?? 0, race?.gate ?? 0, race?.countdown ?? 0, race?.finished ?? false);
+            game.SetRoomRace(race?.id, race?.lane ?? 0, race?.gate ?? 0, race?.countdown ?? 0,
+                race?.finished ?? false, race?.route, race?.start ?? 0, race?.total ?? 4,
+                race?.position ?? 0, race?.drivers ?? 0);
             seen.Clear();
             if (snapshot.peers != null)
             foreach (Peer peer in snapshot.peers)
@@ -178,6 +180,7 @@ namespace Roadster
                 }
                 car.position = position;
                 car.orientation = rotation;
+                car.name = peer.name;
                 seen.Add(peer.id);
             }
             removed.Clear();

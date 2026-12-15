@@ -330,8 +330,9 @@ namespace Roadster
                     Fill(new Rect(dot.x - 2, dot.y - 2, 4, 4), Sky);
                 }
                 Vector3 p = game.Car.transform.position;
-                Vector2 racer = area.center + new Vector2((p.x + 1600) / 112 * area.width * .37f,
-                    -p.z / 70 * area.height * .34f);
+                Vector2 radius = game.RaceMapRadius;
+                Vector2 racer = area.center + new Vector2((p.x + 1600) / radius.x * area.width * .37f,
+                    -p.z / radius.y * area.height * .34f);
                 Fill(new Rect(racer.x - 4, racer.y - 4, 8, 8), Amber);
                 return;
             }
@@ -450,7 +451,7 @@ namespace Roadster
             if (Action(game.CameraView, new Rect(x + 269, y + 153, 133, 38), false)) game.ChangeCamera();
             Label("WASD  DRIVE    H  HANDBRAKE    R  RECOVER", x + 26, y + 223, 376, 28, small);
             Label("SPACE  JUMP    F  FLIGHT    Q/E  ALTITUDE", x + 26, y + 254, 376, 28, small);
-            Label("Touch steering is on the right. GO and BRAKE are on the left.", x + 26, y + 315, 376, 27, paragraph);
+            Label("Touch: steer right, GO and BRAKE left.", x + 26, y + 315, 376, 27, paragraph);
         }
 
         float Volume(string name, float current, float x, float y)
