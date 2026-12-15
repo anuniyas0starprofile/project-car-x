@@ -27,10 +27,18 @@ namespace Roadster
         sealed class Snapshot
         {
             public Peer[] peers;
+            public Peer[] drivers;
+            public LobbyState lobby;
             public RaceState race;
             public int count;
             public float seconds;
             public WatchState watch;
+        }
+
+        [Serializable]
+        sealed class LobbyState
+        {
+            public Peer self;
         }
 
         [Serializable]
@@ -68,15 +76,20 @@ namespace Roadster
         SwissPrototype game;
         GameObject body;
         Material rubber;
+        Material headlamps, tailLamps;
         Material[] coachworkMaterials;
         Camera view;
         Renderer[] localShell;
         MaterialPropertyBlock properties;
         int chosenColor = -1;
+        bool nightLights;
+        GUIStyle nameTag;
         float nextSend, lastReply, clockOffset;
         public int PaintIndex => chosenColor;
         public int PaintCount => PaintNames.Length;
         public bool Connected { get; private set; }
+        public int PlayerCount { get; private set; }
+        public string PlayerNames { get; private set; } = "";
         public WatchState LiveRace { get; private set; }
         public float RoomSeconds => Time.unscaledTime + clockOffset;
 
@@ -99,6 +112,10 @@ namespace Roadster
             view = camera;
             coachworkMaterials = RoadsterAssembler.CoachworkMaterials(shader);
             rubber = new Material(shader) { color = new Color(.055f, .06f, .071f) };
+            headlamps = new Material(shader) { color = new Color(.73f, .86f, .91f) };
+            tailLamps = new Material(shader) { color = new Color(.66f, .035f, .07f) };
+            headlamps.EnableKeyword("_EMISSION");
+            tailLamps.EnableKeyword("_EMISSION");
             localShell = game.Car.transform.Find("Blender coachwork").GetComponentsInChildren<Renderer>();
             properties = new MaterialPropertyBlock();
             SelectPaint(Mathf.Clamp(PlayerPrefs.GetInt("Roadster.GaragePaint"), 0, PaintNames.Length - 1));
@@ -145,6 +162,12 @@ namespace Roadster
 
         void Update()
         {
+            if (nightLights != game.Conditions.NightLights)
+            {
+                nightLights = game.Conditions.NightLights;
+                headlamps.SetColor("_EmissionColor", nightLights ? new Color(1.35f, 1.9f, 2.75f) : Color.black);
+                tailLamps.SetColor("_EmissionColor", nightLights ? new Color(1.5f, .065f, .04f) : Color.black);
+            }
 #if UNITY_WEBGL && !UNITY_EDITOR
             int localColor = Mathf.Clamp(RoadsterRoomsColor(), 0, PaintColors.Length - 1);
             if (localColor != chosenColor)
@@ -187,6 +210,8 @@ namespace Roadster
             if (snapshot == null) return;
             lastReply = Time.unscaledTime;
             Connected = snapshot.count > 0;
+            PlayerCount = snapshot.count;
+            PlayerNames = BoardRoster(snapshot);
             LiveRace = snapshot.watch;
             if (Connected) clockOffset = snapshot.seconds - Time.unscaledTime;
             RaceState race = snapshot.race;
@@ -226,6 +251,20 @@ namespace Roadster
             }
         }
 
+        static string BoardRoster(Snapshot snapshot)
+        {
+            if (snapshot.count == 0) return "";
+            var names = new List<string>(4);
+            if (snapshot.lobby?.self?.name is string self) names.Add(self);
+            if (snapshot.drivers != null)
+                foreach (Peer driver in snapshot.drivers)
+                {
+                    if (names.Count == 4) break;
+                    names.Add(driver.name);
+                }
+            return string.Join("\n", names);
+        }
+
         void SetPaint(Renderer[] shell, int color)
         {
             properties.SetColor("_BaseColor", PaintColors[color]);
@@ -246,18 +285,45 @@ namespace Roadster
             for (int axle = -1; axle <= 1; axle += 2)
                 tires.Box(new Vector3(side * .89f, .34f, axle * 1.31f), new Vector3(.28f, .66f, .66f), Quaternion.identity);
             tires.Create("Friend car tires", root, rubber);
+            var front = new StageGeometry();
+            var back = new StageGeometry();
+            for (int side = -1; side <= 1; side += 2)
+            {
+                front.Box(new Vector3(side * .647f, .622f, 2.079f),
+                    new Vector3(.38f, .071f, .076f), Quaternion.Euler(0, side * 14, side * 8));
+                back.Box(new Vector3(side * .45f, .698f, -2.109f),
+                    new Vector3(.82f, .059f, .041f), Quaternion.identity);
+            }
+            front.Create("Friend car headlights", root, headlamps, shadows: false);
+            back.Create("Friend car tail lamps", root, tailLamps, shadows: false);
             return root;
         }
 
         void OnGUI()
         {
             if (game.State != SwissPrototype.SessionState.Driving) return;
+            nameTag ??= new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontStyle = FontStyle.Bold,
+                clipping = TextClipping.Clip
+            };
+            nameTag.fontSize = Mathf.Clamp(Mathf.RoundToInt(Screen.height * .023f), 13, 26);
             foreach (RemoteCar car in cars.Values)
             {
                 Vector3 position = car.model.position;
                 if ((position - view.transform.position).sqrMagnitude > 10000) continue;
                 Vector3 point = view.WorldToScreenPoint(position + Vector3.up * 2.2f);
-                if (point.z > 0) GUI.Label(new Rect(point.x - 66, Screen.height - point.y - 15, 132, 24), car.name);
+                if (point.z <= 0 || point.x < 0 || point.x > Screen.width || point.y < 0 || point.y > Screen.height) continue;
+                var label = new GUIContent(car.name);
+                float width = nameTag.CalcSize(label).x + 12;
+                var box = new Rect(point.x - width * .5f, Screen.height - point.y - 14, width, 28);
+                Color old = GUI.color;
+                GUI.color = new Color(.055f, .11f, .15f, .85f);
+                GUI.DrawTexture(box, Texture2D.whiteTexture);
+                GUI.color = Color.white;
+                GUI.Label(box, label, nameTag);
+                GUI.color = old;
             }
         }
 
@@ -266,6 +332,8 @@ namespace Roadster
             if (coachworkMaterials != null)
                 foreach (Material material in coachworkMaterials) Destroy(material);
             Destroy(rubber);
+            Destroy(headlamps);
+            Destroy(tailLamps);
         }
     }
 }

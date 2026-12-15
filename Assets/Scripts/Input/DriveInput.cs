@@ -17,6 +17,9 @@ namespace Roadster
         public TouchDrive Touch { get; private set; }
         bool jumpRequested, flightRequested;
         FlightRig flightRig;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern float RoadsterTiltSteering();
+#endif
 
         public void Configure(FlightRig rig)
         {
@@ -29,7 +32,11 @@ namespace Roadster
             if (Touch == null) return;
             Touch.Read(Locked, flightRig.Mode);
             Pedal = Locked ? 0 : Mathf.Clamp(Input.GetAxisRaw("Vertical") + Touch.Pedal, -1, 1);
-            Steering = Locked ? 0 : Mathf.Clamp(Input.GetAxisRaw("Horizontal") + Touch.Steering, -1, 1);
+            float steering = Input.GetAxisRaw("Horizontal") + Touch.Steering;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            if (!Locked && Mathf.Abs(steering) < .01f) steering = RoadsterTiltSteering();
+#endif
+            Steering = Locked ? 0 : Mathf.Clamp(steering, -1, 1);
             ResetPressed = !Locked && (Input.GetKeyDown(KeyCode.R) || Touch.Recover);
             CameraPressed = !Locked && Input.GetKeyDown(KeyCode.C);
             RefuelPressed = !Locked && Input.GetKeyDown(KeyCode.G);

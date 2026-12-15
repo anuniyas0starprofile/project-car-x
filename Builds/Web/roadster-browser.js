@@ -1,31 +1,26 @@
 document.addEventListener('DOMContentLoaded', () => {
+  const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const css = document.createElement('style');
   css.textContent = '#roadster-friends{position:fixed;z-index:20;left:50%;top:8px;transform:translateX(-50%);width:min(340px,94vw);font:14px system-ui;color:#e8f6fb;pointer-events:none}#roadster-friends summary{margin:auto;width:max-content;padding:6px 14px;border:1px solid #577782;border-radius:6px;background:#152a38;cursor:pointer;pointer-events:auto}#roadster-friends section,#roadster-rotate section{margin-top:6px;background:#10232f;padding:12px;border:1px solid #577782;border-radius:8px;pointer-events:auto}#roadster-friends label{display:block;margin-bottom:6px}#roadster-friends input,#roadster-friends button,#roadster-rotate button{color:#e8f6fb;background:#203d4e;border:1px solid #678694;border-radius:4px;padding:6px;font:inherit}#roadster-friends input{width:55%;box-sizing:border-box}#roadster-friends button{margin:3px 6px 3px 0;cursor:pointer}#roadster-friends input[readonly]{width:100%;margin-top:6px}#room-status{margin:6px 0 0}#roadster-rotate{display:none;position:fixed;inset:0;z-index:30;background:#0b1821;color:#e8f6fb;align-items:center;justify-content:center;text-align:center;font:16px system-ui}#roadster-rotate section{max-width:260px}@media (orientation:portrait){#roadster-rotate.touch-phone{display:flex}}';
   document.head.appendChild(css);
   const lobby = document.createElement('details');
   lobby.id = 'roadster-friends';
   css.textContent += '#roadster-friends{width:min(418px,94vw)}#roadster-friends section{max-height:calc(100dvh - 62px);overflow:auto;background:#10232ff5}#roadster-friends fieldset{border:0;border-top:1px solid #46616d;margin:10px 0 4px;padding:8px 0 0}#roadster-friends legend{color:#a8dbe6;padding-right:8px}#roadster-friends input[type=checkbox]{width:auto}#roadster-friends select{color:#e8f6fb;background:#203d4e;padding:5px;border:1px solid #678694;border-radius:4px;font:inherit}#roadster-friends button:hover{background:#365a6e}#roadster-friends button:disabled{opacity:.55;cursor:default}#room-lobby-title{color:#c3eef2;font-size:16px;margin:9px 0 2px}#room-drivers>div,#room-event>p{margin:4px 0}#roadster-friends .swatch{display:inline-block;width:11px;height:11px;border-radius:50%;border:1px solid #d9e9ee;margin-right:6px}';
-  lobby.innerHTML = `<summary>Friends &amp; races</summary><section>
+  css.textContent += '#roadster-friends{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 58px);display:flex;flex-direction:column-reverse}#roadster-friends[hidden],#roadster-friends:not([open]) section{display:none}#roadster-friends section{margin:0 0 6px;max-height:calc(100dvh - 115px)}#room-profile-actions{display:flex;flex-wrap:wrap;gap:6px}#room-player-list{display:flex;gap:6px;flex-wrap:wrap}#room-player-list span{background:#203d4e;border-radius:4px;padding:3px 6px}';
+  lobby.hidden = true;
+  lobby.innerHTML = `<summary>Players</summary><section>
     <fieldset><legend>Player profile</legend>
       <label>Name <input id="room-name" maxlength="18" placeholder="Driver"></label>
       <label>Car colour <select id="room-color"><option>silver</option><option>cyan</option><option>red</option><option>gold</option><option>blue</option><option>green</option></select></label>
     </fieldset>
     <div id="room-join-actions">
-      <button id="room-quick">Join Multiplayer</button><button id="room-list">Public sessions</button>
-      <div id="room-public-sessions" hidden></div>
-      <fieldset><legend>Host a room</legend>
-        <label>Room name <input id="room-title" maxlength="30" placeholder="Swiss Free Drive"></label>
-        <label><input type="checkbox" id="room-public"> List in Public Sessions</label>
-        <button id="room-create">Create private room</button>
-      </fieldset>
-      <fieldset><legend>Join a friend</legend>
-        <label>Room code <input id="room-code" maxlength="8" autocomplete="off" spellcheck="false"></label>
-        <button id="room-join">Join by code</button>
-      </fieldset>
+      <div id="room-profile-actions"><button id="room-quick">Join Multiplayer</button><button id="room-close">Close</button></div>
     </div>
-    <p id="room-status" role="status">Create a room or open a friend’s invite.</p>
+    <p id="room-status" role="status"></p>
     <div id="room-active" hidden>
       <h2 id="room-lobby-title"></h2>
+      <div id="room-player-list"></div>
       <input id="room-invite" aria-label="Invite link" readonly hidden>
       <button id="room-copy">Copy invite link</button>
       <div id="room-ready-option" hidden><label><input type="checkbox" id="room-ready"> Ready to drive</label></div>
@@ -40,6 +35,12 @@ document.addEventListener('DOMContentLoaded', () => {
       </fieldset>
       <div id="room-results"></div>
       <button id="room-exit-race" hidden>Return to free drive</button><button id="room-leave">Leave session</button>
+      <details><summary>Private rooms</summary>
+        <label>Room name <input id="room-title" maxlength="30" placeholder="Swiss Free Drive"></label>
+        <button id="room-create">Create private room</button>
+        <label>Room code <input id="room-code" maxlength="8" autocomplete="off" spellcheck="false"></label>
+        <button id="room-join">Join by code</button>
+      </details>
     </div>
   </section>`;
   document.body.appendChild(lobby);
@@ -54,6 +55,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const exitRace = lobby.querySelector('#room-exit-race');
   const element = id => lobby.querySelector('#' + id);
   const active = element('room-active');
+  const playerSummary = lobby.querySelector('summary');
+  const playerList = element('room-player-list');
   const joinActions = element('room-join-actions');
   const ready = element('room-ready');
   const readyOption = element('room-ready-option');
@@ -62,6 +65,48 @@ document.addEventListener('DOMContentLoaded', () => {
   const course = element('race-route');
   const laps = element('race-laps');
   let routes = [], eventKey = '', activeRace = null;
+  let tilt = 0, neutral = null, tiltEnabled = false, tiltSample = 0, tiltSupported = false;
+  const tiltButton = mobile ? document.createElement('button') : null;
+  if (tiltButton) {
+    tiltButton.id = 'roadster-tilt';
+    tiltButton.hidden = true;
+    tiltButton.textContent = 'Tilt steering';
+    tiltButton.setAttribute('aria-pressed', 'false');
+    css.textContent += '#roadster-tilt{position:fixed;z-index:19;left:max(12px,env(safe-area-inset-left));top:calc(env(safe-area-inset-top) + 80px);color:#e8f6fb;background:#152a38;border:1px solid #577782;border-radius:6px;padding:7px 12px;font:14px system-ui}';
+    document.body.appendChild(tiltButton);
+    tiltButton.onclick = async () => {
+      if (!tiltEnabled) {
+        try {
+          const sensor = window.DeviceOrientationEvent;
+          if (!isSecureContext || !sensor ||
+              (typeof sensor.requestPermission === 'function' && await sensor.requestPermission() !== 'granted')) {
+            tiltButton.textContent = 'Tilt unavailable';
+            return;
+          }
+        } catch {
+          tiltButton.textContent = 'Tilt unavailable';
+          return;
+        }
+      }
+      tiltEnabled = !tiltEnabled;
+      tiltButton.textContent = tiltEnabled ? 'Tilt on' : 'Tilt steering';
+      tiltButton.setAttribute('aria-pressed', String(tiltEnabled));
+      neutral = null;
+      tilt = tiltSample = 0;
+      document.querySelector('canvas')?.focus();
+    };
+    addEventListener('deviceorientation', event => {
+      if (!tiltEnabled || !Number.isFinite(event.beta)) return;
+      const angle = (screen.orientation?.angle ?? window.orientation ?? 0) + 360;
+      const lean = event.beta * (angle % 360 === 270 ? -1 : 1);
+      neutral ??= lean;
+      const difference = lean - neutral;
+      const target = Math.sign(difference) * Math.min(1, Math.max(0, Math.abs(difference) - 3) / 23);
+      tilt += (target - tilt) * .32;
+      tiltSample = Date.now();
+    });
+    screen.orientation?.addEventListener('change', () => { neutral = null; tilt = tiltSample = 0; });
+  }
   const swatches = { silver: '#aebfc8', cyan: '#23aaaf', red: '#c62d32', gold: '#e9ab2d', blue: '#426dcb', green: '#388f61' };
   try { name.value = localStorage.getItem('roadster-display-name') ?? ''; } catch { /* Private browser storage. */ }
   name.addEventListener('change', () => {
@@ -72,13 +117,22 @@ document.addEventListener('DOMContentLoaded', () => {
   let startGame = window.roadsterStartGame;
   let rosterKey = '', resultKey = '';
   async function request(data) {
-    const response = await fetch('/api/room', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data), signal: AbortSignal.timeout(4500)
-    });
-    const json = await response.json();
-    if (!response.ok) throw Object.assign(new Error(json.error), { status: response.status });
-    return json;
+    const abort = new AbortController();
+    const timeout = setTimeout(() => abort.abort(), 10000);
+    try {
+      const response = await fetch('/api/room', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store', body: JSON.stringify(data), signal: abort.signal
+      });
+      const json = await response.json().catch(() => null);
+      if (!response.ok || !json) {
+        const message = json?.error || 'Multiplayer server unavailable. Open the shared game link and try again.';
+        throw Object.assign(new Error(message), { status: response.status });
+      }
+      return json;
+    } finally {
+      clearTimeout(timeout);
+    }
   }
   function clear() {
     if (session) request({ action: 'leave', ...session }).catch(() => {});
@@ -88,6 +142,8 @@ document.addEventListener('DOMContentLoaded', () => {
     packet = '{"peers":[],"count":0}';
     startDrive = false;
     drivers.replaceChildren();
+    playerList.replaceChildren();
+    playerSummary.textContent = 'Players';
     results.replaceChildren();
     exitRace.hidden = true;
     active.hidden = true;
@@ -127,13 +183,14 @@ document.addEventListener('DOMContentLoaded', () => {
         entry = await request({ action: 'quickJoin', ...profile });
         code = entry.code;
       } else {
-        code = create ? (await request({ action: 'create', roomName: element('room-title').value,
-          public: element('room-public').checked })).code : (requested ?? codeField.value).trim().toUpperCase();
+        code = create ? (await request({ action: 'create', roomName: element('room-title').value })).code
+          : (requested ?? codeField.value).trim().toUpperCase();
         entry = await request({ action: 'join', code, ...profile });
       }
       const { id, inviteBase, routes: availableRoutes } = entry;
       session = { code, id };
       codeField.value = code;
+      lobby.hidden = false;
       const url = urlFor(code);
       history.replaceState(null, '', url);
       invite.value = inviteBase && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
@@ -147,36 +204,19 @@ document.addEventListener('DOMContentLoaded', () => {
       status.textContent = 'Room ' + code + ' · Share the link';
       enterFreeDrive();
     } catch (error) {
-      status.textContent = error.status ? error.message : 'Room server unavailable.';
+      status.textContent = error.status ? error.message : 'Could not reach the multiplayer server. Check your connection and try again.';
+      lobby.hidden = false;
       lobby.open = true;
     } finally { joining = false; }
   }
   element('room-create').onclick = () => join('create');
   element('room-join').onclick = () => join();
   element('room-quick').onclick = () => join('quickJoin');
-  element('room-public').onchange = event => {
-    element('room-create').textContent = event.target.checked ? 'Create public room' : 'Create private room';
-  };
-  element('room-list').onclick = async () => {
-    const sessions = element('room-public-sessions');
-    sessions.hidden = false;
-    sessions.textContent = 'Finding public sessions…';
-    try {
-      const data = await request({ action: 'list' });
-      sessions.replaceChildren();
-      if (!data.rooms.length) sessions.textContent = 'No public sessions yet.';
-      for (const room of data.rooms) {
-        const button = document.createElement('button');
-        button.textContent = room.name + ' · ' + room.count + '/' + room.maximum;
-        button.disabled = room.count >= room.maximum;
-        button.onclick = () => join(null, room.code);
-        sessions.appendChild(button);
-      }
-    } catch (error) { sessions.textContent = error.message; }
-  };
+  element('room-close').onclick = () => { lobby.open = false; lobby.hidden = !session; };
   lobby.querySelector('#room-leave').onclick = () => {
     if (joining) return;
     clear();
+    lobby.hidden = true;
     history.replaceState(null, '', urlFor());
     status.textContent = 'Room left.';
   };
@@ -256,6 +296,7 @@ document.addEventListener('DOMContentLoaded', () => {
     readyOption.hidden = data.lobby?.public !== false;
     if (data.lobby) element('room-lobby-title').textContent = data.lobby.name + ' · ' + data.lobby.code +
       ' · ' + data.count + '/' + data.lobby.maximum;
+    playerSummary.textContent = data.count + (data.count === 1 ? ' player online' : ' players online');
     const next = JSON.stringify({ self, roster: data.drivers, racing: Boolean(data.race), color: data.color });
     if (next !== rosterKey) {
       rosterKey = next;
@@ -264,6 +305,11 @@ document.addEventListener('DOMContentLoaded', () => {
         ' · You' + (self.host ? ' · Host' : '') + (self.ready ? ' · Ready' : '')));
       const ordered = [...data.drivers].sort((a, b) =>
         Number(b.challenge || b.invite) - Number(a.challenge || a.invite) || Number(b.nearby) - Number(a.nearby));
+      playerList.replaceChildren(...[self, ...ordered].filter(Boolean).slice(0, 5).map(driver => {
+        const chip = document.createElement('span');
+        chip.textContent = driver.name;
+        return chip;
+      }));
       for (const driver of ordered) {
         const row = driverRow(driver, ' #' + driver.id.slice(0, 5) +
           (driver.host ? ' · Host' : '') + (driver.ready ? ' · Ready' : '') + ' ');
@@ -304,13 +350,17 @@ document.addEventListener('DOMContentLoaded', () => {
     if (session) navigator.sendBeacon('/api/room', new Blob([JSON.stringify({ action: 'leave', ...session })], { type: 'application/json' }));
   });
   window.roadsterRooms = {
+    steering() {
+      tiltSupported = true;
+      return tiltEnabled && !lobby.open && Date.now() - tiltSample < 650 ? tilt : 0;
+    },
     attachGame(start) {
       startGame = start;
       startIfReady();
     },
     color() { return color.selectedIndex; },
     selectColor(index) { color.selectedIndex = index; },
-    open() { lobby.open = true; },
+    open() { lobby.hidden = false; lobby.open = true; },
     enter() {
       if (session) {
         enterFreeDrive();
@@ -318,12 +368,14 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       const code = new URLSearchParams(location.search).get('room');
       if (code) join(null, code);
+      else if (mobile && !name.value.trim()) { lobby.hidden = false; lobby.open = true; }
       else join('quickJoin');
     },
     leave() { lobby.querySelector('#room-leave').click(); lobby.open = false; },
     take() { const value = packet; packet = null; return value; },
     async sync(pose) {
       lastPose = pose;
+      if (tiltButton) tiltButton.hidden = !pose || !tiltSupported;
       if (!session || busy) return;
       const current = session;
       busy = true;
@@ -337,7 +389,10 @@ document.addEventListener('DOMContentLoaded', () => {
         showRace(data);
       } catch (error) {
         if (session !== current) return;
-        if (error.status === 404 || error.status === 410) clear();
+        if (error.status === 404 || error.status === 410) {
+          clear();
+          lobby.open = true;
+        }
         status.textContent = error.status ? error.message : 'Reconnecting…';
       } finally { busy = false; }
     }
@@ -346,8 +401,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (session && Date.now() - lastSync >= 2500) window.roadsterRooms.sync(lastPose);
   }, 2500);
 
-  if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
-      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+  if (mobile) {
     const rotate = document.createElement('div');
     rotate.id = 'roadster-rotate';
     rotate.className = 'touch-phone';

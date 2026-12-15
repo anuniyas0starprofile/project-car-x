@@ -48,9 +48,9 @@ Open **Settings** from the title or pause menu to adjust master, motor and thrus
 
 ## Play with friends
 
-1. Open **Multiplayer** or **Friends & races** and set your driver name and paint colour.
-2. Open **Multiplayer** to join an open public room. The server opens another automatically when the current rooms fill. A room invite opens a particular room. You can still create a private room and share its invite to meet the same friends.
-3. In a public room, drive within 26 metres of another driver. Open **Friends & races** and choose **Challenge nearby driver**. When they accept, the room gets a 16-second signup window. The first six drivers, including the original pair, race on the separate Ridge Circuit. Other players can follow their position and standings on the board near Brienz Lakeside.
+1. Open **Multiplayer** to enter a public room. On a phone, choose your driver name and car colour on the first join. The server opens another public room when the current rooms fill.
+2. Open the **Players online** button near the bottom of the screen to see who is in your room, edit your profile or copy a room invite. A room invite opens that particular room. Use **Private rooms** inside this panel to create a private room or join one by code.
+3. In a public room, drive within 26 metres of another driver. Open **Players online** and choose **Challenge nearby driver**. When they accept, the room gets a 16-second signup window. The first six drivers, including the original pair, race on the separate Ridge Circuit. Spectators can follow the race on the screen beside the flight-fuel bay at Brienz Lakeside.
 4. In a private room, the host can set a course, grid, lap count and countdown. The **Invite to race** action also starts a direct Ridge Circuit duel when the other driver accepts.
 
 Public rooms default to 100 drivers. A host can set `ROADSTER_ROOM_CAPACITY` to a value from 2 to 100. In larger rooms, each browser receives poses for up to the 20 nearest drivers within 200 metres. Private rooms and their starting grids hold up to 12. Automated joins verified that a 101st driver opens the second room and a 201st opens the third. Live play with 100 browsers still needs a load test.

@@ -1,4 +1,7 @@
 mergeInto(LibraryManager.library, {
+  RoadsterTiltSteering: function () {
+    return window.roadsterRooms ? window.roadsterRooms.steering() : 0;
+  },
   RoadsterRoomsSync: function (active, x, y, z, qx, qy, qz, qw) {
     if (window.roadsterRooms) window.roadsterRooms.sync(active ? [x, y, z, qx, qy, qz, qw] : null);
   },

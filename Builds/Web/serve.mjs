@@ -27,7 +27,13 @@ const types = {
 const serve = async (request, response) => {
   if (request.url === '/api/room') {
     try { await handleRoom(request, response, inviteBase); }
-    catch { if (!response.headersSent) response.writeHead(500).end(); }
+    catch (error) {
+      console.error('Room request failed', error);
+      if (!response.headersSent) {
+        response.writeHead(500, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        response.end(JSON.stringify({ error: 'The multiplayer server could not process the request. Try again.' }));
+      }
+    }
     return;
   }
   if (request.method !== 'GET' && request.method !== 'HEAD') {

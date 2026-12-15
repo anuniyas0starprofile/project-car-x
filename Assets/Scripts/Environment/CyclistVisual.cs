@@ -86,8 +86,17 @@ namespace Roadster
             var rider = Object.Instantiate(riderModel, root, false);
             rider.name = "Rigged rider";
             rider.GetComponent<Animator>().enabled = false;
+            foreach (LODGroup lod in rider.GetComponentsInChildren<LODGroup>())
+                lod.enabled = false;
             foreach (var renderer in rider.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
                 renderer.enabled = renderer.name.Contains("_LOD1");
+                if (!renderer.enabled) continue;
+                Bounds bounds = renderer.localBounds;
+                bounds.Expand(.7f);
+                renderer.localBounds = bounds;
+                renderer.updateWhenOffscreen = true;
+            }
             var bones = rider.GetComponentsInChildren<Transform>();
             Transform Find(string name) => System.Array.Find(bones,
                 bone => bone.name.EndsWith(name, System.StringComparison.OrdinalIgnoreCase));
@@ -140,9 +149,10 @@ namespace Roadster
         static void CutRing(StageGeometry mesh, Vector3 a, Vector3 b, float outer, float inner, float halfWidth)
         {
             Vector3 x = Vector3.right * halfWidth;
-            mesh.Quad(a * outer - x, b * outer - x, b * outer + x, a * outer + x);
-            mesh.Quad(a * outer + x, b * outer + x, b * inner + x, a * inner + x);
-            mesh.Quad(b * outer - x, a * outer - x, a * inner - x, b * inner - x);
+            mesh.Quad(a * outer + x, b * outer + x, b * outer - x, a * outer - x);
+            mesh.Quad(a * inner + x, b * inner + x, b * outer + x, a * outer + x);
+            mesh.Quad(b * inner - x, a * inner - x, a * outer - x, b * outer - x);
+            mesh.Quad(a * inner - x, b * inner - x, b * inner + x, a * inner + x);
         }
 
         static Transform Child(string name, Transform parent, Vector3 at)

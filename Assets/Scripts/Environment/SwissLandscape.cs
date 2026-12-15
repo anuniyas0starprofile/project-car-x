@@ -10,13 +10,16 @@ namespace Roadster
         readonly Transform root;
         readonly Shader shader;
         readonly System.Random random = new(8119);
+        readonly StageGeometry lampPoles = new(), lampBulbs = new();
+        public readonly List<Pose> LampPositions = new();
+        public Material LampLens { get; private set; }
         public Material RoadSurface { get; private set; }
         public Pose RaceBoardPose()
         {
             Pose roadside = network.Roads[0].GetPose(11);
             Vector3 side = roadside.rotation * Vector3.right;
             side.y = 0;
-            Vector3 position = roadside.position + side * 17;
+            Vector3 position = roadside.position + side * 12.5f;
             position.y = Surface(position.x, position.z);
             return new Pose(position, Quaternion.LookRotation(side.normalized));
         }
@@ -47,6 +50,8 @@ namespace Roadster
         public void Generate()
         {
             RoadSurface = Paint("Asphalt", "333A43");
+            LampLens = Paint("Street lamp lenses", "E3D3B4");
+            LampLens.EnableKeyword("_EMISSION");
             Terrain();
             Peaks();
             foreach (var road in network.Roads) Road(road);
@@ -57,6 +62,39 @@ namespace Roadster
             BuildCity();
             BuildMetro();
             BuildOldTown();
+            BuildRoadsideLamps();
+        }
+
+        void BuildRoadsideLamps()
+        {
+            foreach (AlpineRoute route in network.Roads)
+            {
+                float spacing = route.IsUrban ? 47 : 83;
+                for (float distance = 24; distance < route.Length - 16; distance += spacing)
+                {
+                    if (route.OnBridge(route.IndexAtDistance(distance))) continue;
+                    Pose road = route.PoseAtDistance(distance);
+                    Vector3 side = Vector3.ProjectOnPlane(road.rotation * Vector3.right, Vector3.up).normalized;
+                    Vector3 post = road.position + side * 7.4f;
+                    if (network.Nearby(post, out var nearest) && nearest.Distance < 5.7f) continue;
+                    post.y = Surface(post.x, post.z);
+                    RoadLamp(post, -side);
+                }
+            }
+            lampPoles.Create("Road and lookout lamp posts", root, Paint("Powder-coated lamp steel", "313E46"), shadows: false);
+            lampBulbs.Create("Road and lookout lamp lenses", root, LampLens, shadows: false);
+        }
+
+        void RoadLamp(Vector3 position, Vector3 towardRoad)
+        {
+            Vector3 lens = position + Vector3.up * 4.9f + towardRoad * 1.05f;
+            Quaternion angle = Quaternion.LookRotation(towardRoad);
+            lampPoles.Box(position + Vector3.up * 2.45f, new Vector3(.15f, 4.9f, .15f), angle);
+            lampPoles.Box(position + Vector3.up * 4.9f + towardRoad * .51f,
+                new Vector3(.12f, .13f, 1.08f), angle);
+            lampBulbs.Box(lens, new Vector3(.43f, .13f, .7f), angle);
+            LampPositions.Add(new Pose(lens - Vector3.up * .16f,
+                Quaternion.LookRotation(towardRoad * .44f - Vector3.up)));
         }
 
         float Surface(float x, float z)
@@ -550,6 +588,7 @@ namespace Roadster
                 if (pass.Center[i].y > pass.Center[lookout].y) lookout = i;
             BuildLookout(pass, lookout, "Axalp viewpoint", blue, stone, gravel);
             BuildLookout(network.SummitRoad, network.SummitIndex, "Sunrise & sunset lookout", blue, stone, gravel);
+            RouteSign(lakeside.GetPose(4), "LAKESIDE RACE SCREEN", blue);
         }
 
         void BuildLookout(AlpineRoute route, int lookout, string name, Material blue, Material stone, Material gravel)
@@ -572,6 +611,7 @@ namespace Roadster
             }
             deck.Create(name + " pullout", root, gravel, true);
             wall.Create(name + " wall", root, stone, true);
+            RoadLamp(view.position - right * 8.9f, right);
             RouteSign(new Pose(view.position - forward * 12 - right * 11.6f, level), name, blue);
         }
 

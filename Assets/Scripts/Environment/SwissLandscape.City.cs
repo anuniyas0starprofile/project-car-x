@@ -116,7 +116,7 @@ namespace Roadster
             grass.Create("Höhematte green", district, Paint("Park grass", "608858"), shadows: false);
             paths.Create("Park paths", district, Paint("Gravel paths", "C3AE91"), shadows: false);
             steel.Create("Station canopy and street lamps", district, Paint("Street ironwork", "3D5359"), true);
-            lights.Create("Street lamp glass", district, Paint("Ivory street lamps", "F0D494"), shadows: false);
+            lights.Create("Street lamp glass", district, LampLens, shadows: false);
             trees.Create("Park trees", district, Paint("Park foliage", "42694D"));
             posts.Create("Park tree trunks", district, Paint("Park bark", "665247"), true);
         }
@@ -166,7 +166,7 @@ namespace Roadster
             glass.Create("Metro glazing and fountain", district, Paint("Metro glazing", "355969", .55f), shadows: false);
             paving.Create("Metro sidewalks and plazas", district, Paint("Metro paving", "A69F99"), true, false);
             ledges.Create("Metro stone details", district, Paint("Metro trim", "747C83"), true);
-            lamps.Create("Metro lamp glass", district, Paint("Metro lamp", "F0D494"), shadows: false);
+            lamps.Create("Metro lamp glass", district, LampLens, shadows: false);
         }
 
         void BuildOldTown()
@@ -216,11 +216,12 @@ namespace Roadster
             mesh.Quad(center - a - b, center - a + b, center + a + b, center + a - b);
         }
 
-        static void CityLamp(float x, float z, StageGeometry steel, StageGeometry lamps)
+        void CityLamp(float x, float z, StageGeometry steel, StageGeometry lamps)
         {
             Vector3 point = AlpineNetwork.CityPoint(x, z);
             steel.Box(point + Vector3.up * 2.35f, new Vector3(.14f, 4.7f, .14f), Quaternion.identity);
             lamps.Box(point + Vector3.up * 4.65f, new Vector3(.49f, .18f, .49f), Quaternion.identity);
+            LampPositions.Add(new Pose(point + Vector3.up * 4.52f, Quaternion.Euler(90, 0, 0)));
         }
 
         static void CityBuilding(float x, float z, float width, float depth, int stories,

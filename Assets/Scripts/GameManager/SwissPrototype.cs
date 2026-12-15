@@ -103,6 +103,7 @@ namespace Roadster
             raceBoard.Configure(landscape.RaceBoardPose(), Rooms, car.transform, surfaceShader);
             Conditions = gameObject.AddComponent<WorldConditions>();
             Conditions.Configure(Rooms, light, camera, landscape.RoadSurface, surfaceShader);
+            Conditions.SetStreetLamps(landscape.LampPositions, landscape.LampLens);
             Conditions.FollowCar(car.transform);
             car.UseWeather(Conditions);
             var streets = gameObject.AddComponent<StreetLife>();

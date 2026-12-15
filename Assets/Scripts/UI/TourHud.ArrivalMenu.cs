@@ -37,8 +37,8 @@ namespace Roadster
                 case ArrivalPage.Multiplayer:
                     Label("Multiplayer", x + 23, y + 80, 390, 40, heading);
 #if UNITY_WEBGL && !UNITY_EDITOR
-                    Label("Open Friends & races to create a room or join by code.", x + 23, y + 125, 392, 26, paragraph);
-                    if (Action("OPEN LOBBY", new Rect(x + 23, y + 178, 205, 43))) game.Rooms.OpenLobby();
+                    Label("Join Swiss Free Drive with your driver profile.", x + 23, y + 125, 392, 26, paragraph);
+                    if (Action("DRIVER PROFILE", new Rect(x + 23, y + 178, 205, 43))) game.Rooms.OpenLobby();
 #else
                     Label("Online sessions are available in the Web build.", x + 23, y + 125, 392, 26, paragraph);
 #endif

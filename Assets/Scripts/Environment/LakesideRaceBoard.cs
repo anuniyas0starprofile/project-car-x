@@ -11,11 +11,13 @@ namespace Roadster
         Texture2D screen;
         Material display, housing;
         Mesh displayMesh;
-        TextMesh heading, standings;
+        TextMesh heading, standings, roomCount;
         FriendRooms.WatchState frame;
         FriendRooms rooms;
         Transform driver;
         float nextFrame;
+        int displayedCount = -1;
+        string displayedNames;
 
         public void Configure(Pose position, FriendRooms multiplayer, Transform player, Shader shader)
         {
@@ -49,6 +51,7 @@ namespace Roadster
             surface.AddComponent<MeshRenderer>().sharedMaterial = display;
             heading = Label(new Vector3(-3.37f, 4.74f, -.078f), .098f);
             standings = Label(new Vector3(.13f, 4.05f, -.078f), .081f);
+            roomCount = Label(new Vector3(-3.37f, 2.24f, -.078f), .069f);
             Draw(null);
         }
 
@@ -69,8 +72,9 @@ namespace Roadster
         void Update()
         {
             if (!driver || (transform.position - driver.position).sqrMagnitude > 90 * 90 ||
-                Time.unscaledTime < nextFrame || frame == rooms.LiveRace) return;
+                Time.unscaledTime < nextFrame) return;
             nextFrame = Time.unscaledTime + .22f;
+            if (frame == rooms.LiveRace && displayedCount == rooms.PlayerCount && displayedNames == rooms.PlayerNames) return;
             frame = rooms.LiveRace;
             Draw(frame);
         }
@@ -85,7 +89,10 @@ namespace Roadster
             }
             heading.text = watch?.drivers == null ? "LAKESIDE RACE BOARD" :
                 watch.countdown > 0 ? $"LIVE · START IN {watch.countdown}" : "LIVE · RIDGE CIRCUIT";
-            if (watch?.drivers == null) standings.text = "No live race";
+            displayedCount = rooms.PlayerCount;
+            displayedNames = rooms.PlayerNames;
+            roomCount.text = displayedCount == 1 ? "1 DRIVER ONLINE" : $"{displayedCount} DRIVERS ONLINE";
+            if (watch?.drivers == null) standings.text = displayedCount == 0 ? "No live race" : displayedNames;
             else
             {
                 var lines = new System.Text.StringBuilder();

@@ -1,4 +1,5 @@
 using UnityEngine;
+using System.Collections.Generic;
 
 namespace Roadster
 {
@@ -18,10 +19,15 @@ namespace Roadster
         Camera view;
         Material road, rainMaterial, cloudMaterial;
         Transform clouds;
+        IReadOnlyList<Pose> lampPositions;
+        Material lampLens;
+        readonly Light[] nearbyLamps = new Light[3];
+        readonly int[] lampIndices = new int[3];
         ParticleSystem rain;
         float nextUpdate, timeOffset, weatherOffset, cloudCover = .19f, rainfall, fog;
         public string Caption { get; private set; } = "Morning · Clear";
         public float RoadWetness { get; private set; }
+        public bool NightLights { get; private set; }
 
         public void Configure(FriendRooms friends, Light source, Camera camera, Material pavement, Shader shader)
         {
@@ -77,6 +83,51 @@ namespace Roadster
             headlights.transform.localRotation = Quaternion.Euler(5, 0, 0);
         }
 
+        public void SetStreetLamps(IReadOnlyList<Pose> positions, Material lenses)
+        {
+            lampPositions = positions;
+            lampLens = lenses;
+            for (int i = 0; i < nearbyLamps.Length; i++)
+            {
+                Light light = new GameObject("Nearby street lamp").AddComponent<Light>();
+                light.transform.SetParent(transform, false);
+                light.type = LightType.Spot;
+                light.spotAngle = 97;
+                light.range = 19;
+                light.color = new Color(1, .8f, .55f);
+                light.intensity = 4.2f;
+                light.shadows = LightShadows.None;
+                light.enabled = false;
+                nearbyLamps[i] = light;
+            }
+        }
+
+        void UpdateStreetLights(Vector3 viewer, bool on)
+        {
+            if (lampPositions == null) return;
+            if (NightLights != on)
+                lampLens.SetColor("_EmissionColor", on ? new Color(2.2f, 1.55f, .84f) : Color.black);
+            NightLights = on;
+            for (int i = 0; i < nearbyLamps.Length; i++)
+            {
+                int nearest = -1;
+                float range = 58 * 58;
+                if (on)
+                    for (int j = 0; j < lampPositions.Count; j++)
+                    {
+                        float distance = (viewer - lampPositions[j].position).sqrMagnitude;
+                        if (distance >= range || System.Array.IndexOf(lampIndices, j, 0, i) >= 0) continue;
+                        range = distance;
+                        nearest = j;
+                    }
+                lampIndices[i] = nearest;
+                Light light = nearbyLamps[i];
+                light.enabled = nearest >= 0;
+                if (nearest >= 0)
+                    light.transform.SetPositionAndRotation(lampPositions[nearest].position, lampPositions[nearest].rotation);
+            }
+        }
+
         void Update()
         {
             if (!rooms.Connected)
@@ -109,6 +160,7 @@ namespace Roadster
                 Mathf.LerpAngle(SunBearing[period], SunBearing[next], blend), 0);
             sky = Color.Lerp(sky, new Color(.28f, .33f, .41f), dim * .64f);
             Vector3 eye = view.transform.position;
+            UpdateStreetLights(eye, period == 4 || period == 3 && blend > .68f);
             clouds.position = new Vector3(eye.x, Mathf.Max(127, eye.y + 40), eye.z);
             cloudMaterial.SetFloat("_Cover", cloudCover);
             cloudMaterial.SetFloat("_Wind", seconds * 2.4f);
