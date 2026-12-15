@@ -48,8 +48,8 @@ Open **Settings** from the title or pause menu to adjust master, motor and thrus
 
 ## Play with friends
 
-1. Open **Multiplayer** to enter a public room. On a phone, choose your driver name and car colour on the first join. The server opens another public room when the current rooms fill.
-2. Open the **Players online** button near the bottom of the screen to see who is in your room, edit your profile or copy a room invite. A room invite opens that particular room. Use **Private rooms** inside this panel to create a private room or join one by code.
+1. Everyone opens the same game address and chooses **Multiplayer**. On a phone, choose your driver name and car colour on the first join. The server places you in a public room and opens another automatically when the current rooms fill.
+2. **Players online** shows who is in your room and lets you edit your profile or copy the game address. Use **Private rooms** inside this panel to create a room with its own invite or join one by code.
 3. In a public room, drive within 26 metres of another driver. Open **Players online** and choose **Challenge nearby driver**. When they accept, the room gets a 16-second signup window. The first six drivers, including the original pair, race on the separate Ridge Circuit. Spectators can follow the race on the screen beside the flight-fuel bay at Brienz Lakeside.
 4. In a private room, the host can set a course, grid, lap count and countdown. The **Invite to race** action also starts a direct Ridge Circuit duel when the other driver accepts.
 

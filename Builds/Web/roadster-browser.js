@@ -48,6 +48,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const status = lobby.querySelector('#room-status');
   const codeField = lobby.querySelector('#room-code');
   const invite = lobby.querySelector('#room-invite');
+  const copyLink = lobby.querySelector('#room-copy');
   const name = lobby.querySelector('#room-name');
   const color = lobby.querySelector('#room-color');
   const drivers = lobby.querySelector('#room-drivers');
@@ -179,8 +180,9 @@ document.addEventListener('DOMContentLoaded', () => {
     status.textContent = 'Connecting…';
     try {
       const profile = { name: name.value, color: color.value };
+      const publicMatchmaking = create === 'quickJoin';
       let code, entry;
-      if (create === 'quickJoin') {
+      if (publicMatchmaking) {
         entry = await request({ action: 'quickJoin', ...profile });
         code = entry.code;
       } else {
@@ -192,17 +194,19 @@ document.addEventListener('DOMContentLoaded', () => {
       session = { code, id };
       codeField.value = code;
       lobby.hidden = false;
-      const url = urlFor(code);
+      const url = urlFor(publicMatchmaking ? undefined : code);
       history.replaceState(null, '', url);
       invite.value = inviteBase && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
         ? new URL(url.pathname + url.search, inviteBase).href : url.href;
       invite.hidden = false;
+      invite.setAttribute('aria-label', publicMatchmaking ? 'Game link' : 'Room invite link');
+      copyLink.textContent = publicMatchmaking ? 'Copy game link' : 'Copy invite link';
       active.hidden = false;
       joinActions.hidden = true;
       routes = availableRoutes ?? [];
       course.replaceChildren(...routes.map(route => new Option(route.title, route.id)));
       populateLaps();
-      status.textContent = 'Room ' + code + ' · Share the link';
+      status.textContent = publicMatchmaking ? 'Joined public free drive.' : 'Room ' + code + ' · Share the invite';
       enterFreeDrive();
     } catch (error) {
       status.textContent = error.status ? error.message : 'Could not reach the multiplayer server. Check your connection and try again.';
@@ -222,11 +226,11 @@ document.addEventListener('DOMContentLoaded', () => {
     status.textContent = 'Room left.';
   };
   invite.onclick = () => invite.select();
-  element('room-copy').onclick = async () => {
+  copyLink.onclick = async () => {
     invite.select();
     try {
       await navigator.clipboard.writeText(invite.value);
-      status.textContent = 'Invite copied.';
+      status.textContent = 'Link copied.';
     } catch { document.execCommand('copy'); }
   };
   function populateLaps() {
@@ -302,8 +306,10 @@ document.addEventListener('DOMContentLoaded', () => {
     activeRace = raceId;
     const self = data.lobby?.self;
     readyOption.hidden = data.lobby?.public !== false;
-    if (data.lobby) element('room-lobby-title').textContent = data.lobby.name + ' · ' + data.lobby.code +
-      ' · ' + data.count + '/' + data.lobby.maximum;
+    if (data.lobby) {
+      const roomLabel = data.lobby.public ? data.lobby.name : data.lobby.name + ' · ' + data.lobby.code;
+      element('room-lobby-title').textContent = roomLabel + ' · ' + data.count + '/' + data.lobby.maximum;
+    }
     playerSummary.textContent = data.count + (data.count === 1 ? ' player online' : ' players online');
     const next = JSON.stringify({ self, roster: data.drivers, racing: Boolean(data.race), color: data.color });
     if (next !== rosterKey) {
@@ -374,9 +380,7 @@ document.addEventListener('DOMContentLoaded', () => {
         enterFreeDrive();
         return;
       }
-      const code = new URLSearchParams(location.search).get('room');
-      if (code) join(null, code);
-      else if (mobile && !name.value.trim()) { lobby.hidden = false; lobby.open = true; }
+      if (mobile && !name.value.trim()) { lobby.hidden = false; lobby.open = true; }
       else join('quickJoin');
     },
     leave() { lobby.querySelector('#room-leave').click(); lobby.open = false; },
@@ -393,7 +397,8 @@ document.addEventListener('DOMContentLoaded', () => {
           name: name.value, ready: ready.checked });
         if (session !== current) return;
         packet = JSON.stringify(data);
-        status.textContent = 'Room ' + current.code + ' · ' + data.count + (data.count === 1 ? ' driver' : ' drivers');
+        status.textContent = (data.lobby?.public ? 'Public free drive' : 'Room ' + current.code) +
+          ' · ' + data.count + (data.count === 1 ? ' driver' : ' drivers');
         showRace(data);
       } catch (error) {
         if (session !== current) return;
