@@ -169,7 +169,7 @@ namespace Roadster
                 }
                 if (Vector3.Dot(car.transform.forward, reference.rotation * Vector3.forward) < 0)
                     reference.rotation *= Quaternion.Euler(0, 180, 0);
-                Recover(LanePose(reference));
+                Recover(ClearRoadPose(closest, reference));
             }
             UpdateFuelService();
             if (Time.time >= nextRoadReadout)
@@ -218,6 +218,34 @@ namespace Roadster
             Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
             pose.position += Vector3.up * .19f + right * 2.12f;
             return pose;
+        }
+
+        static readonly float[] RecoveryOffsets = { 7, -7, 14, -14 };
+
+        static Pose ClearRoadPose(AlpineNetwork.RoadHit hit, Pose reference)
+        {
+            Pose original = LanePose(reference);
+            if (ClearRecoverySpace(original)) return original;
+            AlpineRoute road = hit.Road;
+            float distance = Mathf.Lerp(road.Distance[hit.Index], road.Distance[hit.Index + 1], hit.Progress);
+            foreach (float offset in RecoveryOffsets)
+            {
+                float sample = road.IsLoop ? Mathf.Repeat(distance + offset, road.Length) :
+                    Mathf.Clamp(distance + offset, 6, road.Length - 6);
+                Pose candidate = road.PoseAtDistance(sample);
+                if (Vector3.Dot(candidate.rotation * Vector3.forward, reference.rotation * Vector3.forward) < 0)
+                    candidate.rotation *= Quaternion.Euler(0, 180, 0);
+                candidate = LanePose(candidate);
+                if (ClearRecoverySpace(candidate)) return candidate;
+            }
+            return original;
+        }
+
+        static bool ClearRecoverySpace(Pose pose)
+        {
+            Vector3 center = pose.position + pose.rotation * Vector3.up * .76f;
+            return !Physics.CheckBox(center, new Vector3(.9f, .57f, 1.96f), pose.rotation,
+                1 | (1 << TrafficContact.Layer), QueryTriggerInteraction.Ignore);
         }
 
         void Recover(Pose pose)

@@ -190,9 +190,9 @@ namespace Roadster
                     second.Triangle(rings[row, next], rings[row + 1, column], rings[row + 1, next]);
                 }
             }
-            rock.Create("Granite ridges", root, Paint("Granite", "718790"), shadows: false);
-            dark.Create("Granite scree", root, Paint("Scree", "4E6577"), shadows: false);
-            snow.Create("Permanent snow", root, Paint("Snow", "E8F4FA"), shadows: false);
+            rock.Create("Granite ridges", root, Paint("Granite", "718790"), collision: true, shadows: false);
+            dark.Create("Granite scree", root, Paint("Scree", "4E6577"), collision: true, shadows: false);
+            snow.Create("Permanent snow", root, Paint("Snow", "E8F4FA"), collision: true, shadows: false);
         }
 
         static Vector3 Edge(AlpineRoute route, int i, float lateral, float height) =>
@@ -381,7 +381,7 @@ namespace Roadster
                 PineMeshes grove = entry.Value;
                 Renderer[] detail =
                 {
-                    grove.Trunks.Create("Pine trunks", groveRoot.transform, bark, shadows: false),
+                    grove.Trunks.Create("Pine trunks", groveRoot.transform, bark, collision: true, shadows: false),
                     grove.Shade.Create("Pine canopy", groveRoot.transform, shade),
                     grove.Tips.Create("Sunlit pine branches", groveRoot.transform, tips, shadows: false)
                 };
@@ -498,6 +498,9 @@ namespace Roadster
             RouteSign(network.Roads[18].GetPose(network.Roads[18].IndexAtDistance(128)), "Sandstone Dunes", blue);
             RouteSign(network.Roads[19].GetPose(network.Roads[19].IndexAtDistance(15)), "Lucerne Old Town", blue);
             RouteSign(network.Roads[20].GetPose(network.Roads[20].IndexAtDistance(40)), "Lucerne Old Town", blue);
+            foreach (AlpineRoute road in network.Roads)
+                if (road.IsUrban || road.IsLoop)
+                    RouteSign(road.GetPose(road.IndexAtDistance(24)), road.IsUrban ? "50 KM/H" : "80 KM/H", blue);
 
             var pass = network.Roads[1];
             int lookout = 0;
@@ -507,16 +510,25 @@ namespace Roadster
             Quaternion level = Quaternion.Euler(0, view.rotation.eulerAngles.y, 0);
             Vector3 right = level * Vector3.right;
             Vector3 forward = level * Vector3.forward;
-            Vector3 platform = view.position - right * 7.25f;
             var deck = new StageGeometry();
-            deck.Box(platform - Vector3.up * .27f, new Vector3(6.8f, .48f, 14), level);
-            deck.Create("Axalp viewpoint pullout", root, gravel, true);
             var wall = new StageGeometry();
-            wall.Box(platform - right * 3.18f + Vector3.up * .39f, new Vector3(.42f, .81f, 14), level);
-            wall.Box(platform - right * 3.1f - Vector3.up * 1.15f, new Vector3(.58f, 2.3f, 14), level);
+            for (int i = lookout - 5; i < lookout + 5; i++)
+            {
+                float a = LookoutEdge(i, lookout), b = LookoutEdge(i + 1, lookout);
+                Vector3 outer = Edge(pass, i, a, -.026f), nextOuter = Edge(pass, i + 1, b, -.026f);
+                deck.Quad(outer, nextOuter, Edge(pass, i + 1, -4.49f, -.026f), Edge(pass, i, -4.49f, -.026f));
+                if (i < lookout - 3 || i >= lookout + 3) continue;
+                Quaternion facing = Quaternion.LookRotation(nextOuter - outer, Vector3.up);
+                wall.Box((outer + nextOuter) * .5f + Vector3.up * .32f,
+                    new Vector3(.42f, .8f, Vector3.Distance(outer, nextOuter) + .18f), facing);
+            }
+            deck.Create("Axalp viewpoint pullout", root, gravel, true);
             wall.Create("Axalp viewpoint wall", root, stone, true);
             RouteSign(new Pose(view.position - forward * 12 - right * 11.6f, level), "Axalp Viewpoint", blue);
         }
+
+        static float LookoutEdge(int sample, int overlook) =>
+            Mathf.Lerp(-10.65f, -4.57f, Mathf.InverseLerp(3, 5, Mathf.Abs(sample - overlook)));
 
         void LakeTurnSign(AlpineRoute lakeside, int junction, Vector3 branchPoint, string label, Material blue)
         {
@@ -534,16 +546,15 @@ namespace Roadster
         {
             // Signs face drivers coming toward them in the pose's forward direction.
             pose.rotation = Quaternion.Euler(0, pose.rotation.eulerAngles.y, 0);
+            if (!FindSignPosition(pose, out Vector3 position)) return;
             var sign = new GameObject(label + " sign").transform;
             sign.SetParent(root, false);
-            Vector3 position = pose.position + pose.rotation * new Vector3(6.4f, 0, 0);
-            position.y = Surface(position.x, position.z);
             sign.SetPositionAndRotation(position, pose.rotation);
             var face = new StageGeometry();
             face.Box(new Vector3(0, 1.9f, 0), new Vector3(3.9f, .84f, .12f), Quaternion.identity);
             face.Box(new Vector3(-1.3f, .77f, 0), new Vector3(.11f, 1.6f, .11f), Quaternion.identity);
             face.Box(new Vector3(1.3f, .77f, 0), new Vector3(.11f, 1.6f, .11f), Quaternion.identity);
-            face.Create("Sign panel and posts", sign, blue);
+            face.Create("Sign panel and posts", sign, blue, true);
             var caption = new GameObject("Route name");
             caption.transform.SetParent(sign, false);
             caption.transform.localPosition = new Vector3(0, 1.9f, -.065f);
@@ -557,6 +568,27 @@ namespace Roadster
             text.fontSize = 42;
             text.color = Color.white;
         }
+
+        static readonly float[] SignAdvances = { 0, 6, -6, 12 };
+        static readonly float[] SignSideOffsets = { 6.9f, 9.2f, -6.9f, -9.2f, 12.3f, -12.3f };
+
+        bool FindSignPosition(Pose pose, out Vector3 position)
+        {
+            Vector3 right = pose.rotation * Vector3.right;
+            foreach (float advance in SignAdvances)
+            foreach (float lateral in SignSideOffsets)
+            {
+                position = pose.position + pose.rotation * new Vector3(lateral, 0, advance);
+                position.y = Surface(position.x, position.z);
+                if (SignClearance(position - right * 1.96f) && SignClearance(position) &&
+                    SignClearance(position + right * 1.96f)) return true;
+            }
+            position = default;
+            return false;
+        }
+
+        bool SignClearance(Vector3 point) => !network.Nearby(point, out var road) ||
+            road.Distance > 4.72f || Mathf.Abs(road.Elevation - point.y) > 4.5f;
 
         float Next() => (float)random.NextDouble();
     }

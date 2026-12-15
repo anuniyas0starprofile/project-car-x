@@ -117,3 +117,9 @@
 - Added Quick Join, a public session browser, named private and public rooms, profile editing, live paint colours, host and ready indicators, and copyable invites.
 - Hosts can configure Ridge Circuit, Lakeside Sprint, Axalp Climb, Thruster Jump Trial and Alpine Flight Trial, with a choice of starting grid, applicable lap count and countdown. Players can join and ready up or continue free drive. Direct two-player Ridge Circuit challenges remain available.
 - The room server tracks ordered gates, altitude checks, standings and finish times from synced car poses. Unity checked 120 starting slots across the five courses. Room API checks covered all presets, a two-lap race, finish results, race isolation and free-drive return. Two Chrome players used Quick Join, entered a configured flight race, took off and returned to the Swiss world.
+
+## Development Prompt 3 · Phase D
+
+- Rebuilt the Axalp pullout along the road's curve, eased the Zürich curbs where Sandstone Trail joins, and moved road signs clear of the driving lanes. Added speed-limit signs and collision geometry for timber, rock and street furniture.
+- Nearby traffic and remote player cars use simple kinematic collision boxes. Recovery checks nearby space before choosing a point on the road.
+- Unity passed all 13,805 pavement probes, all 36 junction checks, and collider checks across 70 pine groves. A continuous-collision test stopped a 90 km/h test car against a traffic collider. Chrome drove Interlaken, Axalp and the dunes and exercised recovery.

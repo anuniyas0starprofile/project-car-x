@@ -10,8 +10,8 @@ namespace Roadster
             Vector3 midpoint = (route.Center[index] + route.Center[index + 1]) * .5f;
             if (!network.IsJunction(midpoint, 7.3f))
             {
-                Ribbon(route, sidewalk, index, -7, -4.5f, .09f);
-                Ribbon(route, sidewalk, index, 4.5f, 7, .09f);
+                AddCityCurb(route, index, -7, -4.5f, sidewalk);
+                AddCityCurb(route, index, 4.5f, 7, sidewalk);
             }
             if (network.IsJunction(pose.position, 10.1f) && !network.IsJunction(pose.position, 8.1f))
             {
@@ -21,6 +21,22 @@ namespace Roadster
             }
             if (!network.IsJunction(midpoint, 12) && route.Distance[index] % 10 < 3)
                 Ribbon(route, center, index, -.065f, .065f, .018f);
+        }
+
+        void AddCityCurb(AlpineRoute route, int index, float left, float right, StageGeometry sidewalk)
+        {
+            float nearHeight = CurbHeight(route, index, (left + right) * .5f);
+            float farHeight = CurbHeight(route, index + 1, (left + right) * .5f);
+            sidewalk.Quad(Edge(route, index, left, nearHeight), Edge(route, index + 1, left, farHeight),
+                Edge(route, index + 1, right, farHeight), Edge(route, index, right, nearHeight));
+        }
+
+        float CurbHeight(AlpineRoute route, int index, float side)
+        {
+            Vector3 point = Edge(route, index, side, 0);
+            if (!network.Nearby(point, out AlpineNetwork.RoadHit connection) || connection.Road == route)
+                return .09f;
+            return Mathf.SmoothStep(-.04f, .09f, Mathf.InverseLerp(4.9f, 5.7f, connection.Distance));
         }
 
         void BuildCity()
@@ -99,7 +115,7 @@ namespace Roadster
             paving.Create("Paved city blocks", district, Paint("Granite paving", "98908C"), true, false);
             grass.Create("Höhematte green", district, Paint("Park grass", "608858"), shadows: false);
             paths.Create("Park paths", district, Paint("Gravel paths", "C3AE91"), shadows: false);
-            steel.Create("Station canopy and street lamps", district, Paint("Street ironwork", "3D5359"));
+            steel.Create("Station canopy and street lamps", district, Paint("Street ironwork", "3D5359"), true);
             lights.Create("Street lamp glass", district, Paint("Ivory street lamps", "F0D494"), shadows: false);
             trees.Create("Park trees", district, Paint("Park foliage", "42694D"));
             posts.Create("Park tree trunks", district, Paint("Park bark", "665247"), true);
@@ -149,7 +165,7 @@ namespace Roadster
             roof.Create("Metro roofs", district, Paint("Metro slate", "665E60"), true);
             glass.Create("Metro glazing and fountain", district, Paint("Metro glazing", "355969", .55f), shadows: false);
             paving.Create("Metro sidewalks and plazas", district, Paint("Metro paving", "A69F99"), true, false);
-            ledges.Create("Metro stone details", district, Paint("Metro trim", "747C83"));
+            ledges.Create("Metro stone details", district, Paint("Metro trim", "747C83"), true);
             lamps.Create("Metro lamp glass", district, Paint("Metro lamp", "F0D494"), shadows: false);
         }
 

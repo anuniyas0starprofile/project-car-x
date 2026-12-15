@@ -35,6 +35,7 @@ namespace Roadster
         sealed class RemoteCar
         {
             public Transform model;
+            public TrafficContact contact;
             public string name;
             public Vector3 position;
             public Quaternion orientation;
@@ -140,13 +141,18 @@ namespace Roadster
             }
 #endif
             if (Connected && Time.unscaledTime - lastReply > 8) Apply(new Snapshot());
-            float blend = 1 - Mathf.Exp(-12 * Time.unscaledDeltaTime);
+        }
+
+        void FixedUpdate()
+        {
+            float blend = 1 - Mathf.Exp(-12 * Time.fixedDeltaTime);
             foreach (RemoteCar car in cars.Values)
             {
                 Transform model = car.model;
                 float amount = (model.position - car.position).sqrMagnitude > 1600 ? 1 : blend;
-                model.SetPositionAndRotation(Vector3.Lerp(model.position, car.position, amount),
+                var pose = new Pose(Vector3.Lerp(model.position, car.position, amount),
                     Quaternion.Slerp(model.rotation, car.orientation, amount));
+                car.contact.Move(pose, game.Car.transform.position);
             }
         }
 
@@ -168,7 +174,8 @@ namespace Roadster
                 var rotation = new Quaternion(peer.qx, peer.qy, peer.qz, peer.qw);
                 if (!cars.TryGetValue(peer.id, out RemoteCar car))
                 {
-                    car = new RemoteCar { model = CreateCar(peer.name, position, rotation), name = peer.name };
+                    Transform model = CreateCar(peer.name, position, rotation);
+                    car = new RemoteCar { model = model, name = peer.name, contact = new TrafficContact(model, 1.76f, 1.07f, 3.9f) };
                     car.shell = car.model.GetChild(0).GetComponentsInChildren<Renderer>();
                     cars.Add(peer.id, car);
                 }

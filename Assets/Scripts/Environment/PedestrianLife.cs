@@ -329,7 +329,7 @@ namespace Roadster
             Vector3 side = Vector3.Cross(Vector3.up, direction) * (person.Variant % 2 == 0 ? -.57f : .57f);
             Vector3 corridor = Vector3.Lerp(position, next.Position, Mathf.Clamp01(.9f / Mathf.Max(.05f, flat.magnitude)));
             bool blocked = Threat(corridor, .35f) || Physics.SphereCast(position + Vector3.up * .61f, .23f,
-                direction, out _, .58f, 1, QueryTriggerInteraction.Ignore);
+                direction, out _, .58f, 1 | (1 << TrafficContact.Layer), QueryTriggerInteraction.Ignore);
             bool passer = false;
             foreach (Person other in people)
             {

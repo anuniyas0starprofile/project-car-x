@@ -59,8 +59,52 @@ namespace RoadsterEditor
                     $"{probes - failures}/{probes} pavement samples, {network.Junctions.Length - junctionFailures}/" +
                     $"{network.Junctions.Length} junction centres, worst passing surface offset {worst:F3} m. " +
                     $"{unprotectedPines}/{pineGroves} pine-grove trunk meshes have no collider.");
+                if (failures > 0 || junctionFailures > 0 || unprotectedPines > 0)
+                    throw new System.InvalidOperationException("A road surface or pine collision probe failed.");
             }
             finally { Object.DestroyImmediate(root); }
+        }
+
+        public static void AuditAndBuildWeb()
+        {
+            Run();
+            ValidateVehicleContact();
+            PrototypeBuild.BuildWeb();
+        }
+
+        static void ValidateVehicleContact()
+        {
+            var root = new GameObject("Temporary vehicle contact audit");
+            SimulationMode previous = Physics.simulationMode;
+            try
+            {
+                Vector3 origin = new(10000, 100, 10000);
+                var obstacle = new GameObject("Parked traffic probe").transform;
+                obstacle.SetParent(root.transform);
+                obstacle.position = origin;
+                var contact = new TrafficContact(obstacle, 1.8f, 1.25f, 4.2f);
+                var vehicle = new GameObject("Roadster contact probe") { layer = 2 };
+                vehicle.transform.SetParent(root.transform);
+                vehicle.transform.position = origin + Vector3.back * 10 + Vector3.up * .8f;
+                vehicle.AddComponent<BoxCollider>().size = new Vector3(1.76f, .61f, 3.9f);
+                var body = vehicle.AddComponent<Rigidbody>();
+                body.mass = 1275;
+                body.useGravity = false;
+                body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+                body.linearVelocity = Vector3.forward * 25;
+                Physics.simulationMode = SimulationMode.Script;
+                contact.Move(new Pose(origin, Quaternion.identity), body.position);
+                Physics.SyncTransforms();
+                for (int i = 0; i < 30; i++) Physics.Simulate(.02f);
+                if (body.position.z > origin.z - 3.6f || body.linearVelocity.z > 3f)
+                    throw new System.InvalidOperationException("The moving Roadster passed through a traffic collider.");
+                Debug.Log($"Vehicle contact audit stopped a 90 km/h test car, {origin.z - body.position.z:F2} m from the obstacle centre.");
+            }
+            finally
+            {
+                Physics.simulationMode = previous;
+                Object.DestroyImmediate(root);
+            }
         }
 
         static readonly float[] LaneSamples = { -4.2f, -2.1f, 0, 2.1f, 4.2f };

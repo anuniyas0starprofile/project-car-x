@@ -8,12 +8,13 @@ namespace Roadster
         sealed class Traffic
         {
             public Transform body;
+            public TrafficContact contact;
             public AlpineRoute road;
             public float distance, speed, cruise;
             public int direction;
             public Vector3 position;
             public Quaternion heading;
-            public bool initialized;
+            public bool initialized, needsPlacement;
         }
 
         sealed class StreetActor
@@ -35,6 +36,7 @@ namespace Roadster
         public void Configure(SwissPrototype prototype, Shader shader)
         {
             game = prototype;
+            Physics.IgnoreLayerCollision(TrafficContact.Layer, TrafficContact.Layer);
             dark = Paint(shader, new Color32(29, 34, 36, 255));
             window = Paint(shader, new Color32(45, 75, 89, 255));
             lamp = Paint(shader, new Color32(232, 80, 47, 255));
@@ -50,9 +52,12 @@ namespace Roadster
             {
                 AlpineRoute road = game.Network.Roads[i % game.Network.Roads.Length];
                 int kind = i % 9 == 7 ? 1 : i % 9 == 8 ? 2 : 0;
+                var body = MakeVehicle(kind, i, out TrafficContact contact);
                 var agent = new Traffic
                 {
-                    body = MakeVehicle(kind, i),
+                    body = body,
+                    contact = contact,
+                    needsPlacement = true,
                     road = road,
                     distance = Mathf.Lerp(13, road.Length - 10, Mathf.Repeat(.21f + i * .271f, 1)),
                     direction = i % 2 == 0 ? 1 : -1,
@@ -70,7 +75,7 @@ namespace Roadster
 
         Material Paint(Shader shader, Color color) => new(shader) { color = color };
 
-        Transform MakeVehicle(int kind, int index)
+        Transform MakeVehicle(int kind, int index, out TrafficContact contact)
         {
             var vehicle = new GameObject(kind == 1 ? "Traffic lorry" : kind == 2 ? "City bus" : "Traffic car").transform;
             vehicle.SetParent(transform, false);
@@ -80,6 +85,7 @@ namespace Roadster
             var lights = new StageGeometry();
             float size = kind == 0 ? 4.15f : kind == 1 ? 7.6f : 9;
             float width = kind == 0 ? 1.72f : 2.22f;
+            contact = new TrafficContact(vehicle, width, kind == 0 ? 1.35f : 2.40f, size);
             shell.Box(new Vector3(0, .65f, 0), new Vector3(width, .7f, size), Quaternion.identity);
             if (kind == 1)
             {
@@ -172,6 +178,17 @@ namespace Roadster
             foreach (StreetActor actor in actors) MoveActor(actor, player, Time.time);
         }
 
+        void FixedUpdate()
+        {
+            Vector3 player = game.Car.transform.position;
+            foreach (Traffic agent in traffic)
+            {
+                if (!agent.initialized || !agent.body.gameObject.activeSelf) continue;
+                agent.contact.Move(new Pose(agent.position, agent.heading), player, agent.needsPlacement);
+                agent.needsPlacement = false;
+            }
+        }
+
         public void BindPedestrians(PedestrianLife people) => pedestrians = people;
 
         public bool TrafficApproaches(Vector3 crossing, Vector3 pedestrianAxis)
@@ -208,8 +225,11 @@ namespace Roadster
             agent.distance += agent.direction * step * agent.speed;
             if (agent.distance < 0 || agent.distance > agent.road.Length) TurnTraffic(agent);
             bool visible = (player - position).sqrMagnitude < 175 * 175;
-            if (agent.body.gameObject.activeSelf != visible) agent.body.gameObject.SetActive(visible);
-            if (visible) agent.body.SetPositionAndRotation(position, facing);
+            if (agent.body.gameObject.activeSelf != visible)
+            {
+                agent.body.gameObject.SetActive(visible);
+                agent.needsPlacement = true;
+            }
         }
 
         void TurnTraffic(Traffic agent)
