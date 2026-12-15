@@ -180,12 +180,37 @@ document.addEventListener('DOMContentLoaded', () => {
     startDrive = false;
     if (!lastPose) startGame();
   }
+  async function waitForHostedRoomServer() {
+    if (location.hostname !== 'roadster-world-tour.onrender.com') return;
+    const deadline = Date.now() + 75000;
+    while (Date.now() < deadline) {
+      const abort = new AbortController();
+      const timeout = setTimeout(() => abort.abort(), 6000);
+      let response, ready = false;
+      try {
+        response = await fetch('/healthz', { cache: 'no-store', signal: abort.signal });
+        ready = response.ok && (await response.text()).trim() === 'OK';
+      } catch {
+        // The host may drop a health request while the free instance is starting.
+      } finally {
+        clearTimeout(timeout);
+      }
+      if (ready) return;
+      if (response?.status === 404) break;
+      status.textContent = 'Starting the multiplayer server…';
+      lobby.hidden = false;
+      lobby.open = true;
+      await new Promise(resolve => setTimeout(resolve, 2500));
+    }
+    throw Object.assign(new Error('The multiplayer server is still unavailable. Please try again shortly.'), { status: 503 });
+  }
   async function join(create, requested) {
     if (joining) return;
     joining = true;
     clear();
     status.textContent = 'Connecting…';
     try {
+      await waitForHostedRoomServer();
       const profile = { name: name.value, color: color.value };
       const publicMatchmaking = create === 'quickJoin';
       let code, entry;
