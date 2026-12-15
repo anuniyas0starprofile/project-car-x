@@ -142,6 +142,8 @@
             loadingContainer.style.display = "none";
           }
         }).then((unityInstance) => {
+          window.roadsterStartGame = () => unityInstance.SendMessage('Brienz Alpine Loop', 'Restart');
+          window.roadsterRooms?.attachGame(window.roadsterStartGame);
                 document.querySelector("#unity-fullscreen-button").onclick = () => {
                   unityInstance.SetFullscreen(1);
                 };

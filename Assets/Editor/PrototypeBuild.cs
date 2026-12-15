@@ -131,6 +131,12 @@ namespace RoadsterEditor
                 "          config.devicePixelRatio = Math.max(1, Math.min(window.devicePixelRatio || 1, 1.6, Math.sqrt(1500000 / pixels)));\n" +
                 "        }");
             page = page.Replace("</head>", "  <script src=\"roadster-browser.js\" defer></script>\n  </head>");
+            const string unityReady = "}).then((unityInstance) => {";
+            if (!page.Contains(unityReady))
+                throw new InvalidOperationException("The default Web template's Unity startup callback has changed.");
+            page = page.Replace(unityReady, unityReady +
+                "\n          window.roadsterStartGame = () => unityInstance.SendMessage('Brienz Alpine Loop', 'Restart');" +
+                "\n          window.roadsterRooms?.attachGame(window.roadsterStartGame);");
             File.WriteAllText(path, page);
             File.Copy("Assets/Plugins/RoadsterWeb/Browser.js.txt", Path.Combine(outputPath, "roadster-browser.js"), true);
             File.Copy("Assets/Resources/RaceRules.json", Path.Combine(outputPath, "race-rules.json"), true);

@@ -28,7 +28,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <h2 id="room-lobby-title"></h2>
       <input id="room-invite" aria-label="Invite link" readonly hidden>
       <button id="room-copy">Copy invite link</button>
-      <label><input type="checkbox" id="room-ready"> Ready to drive</label>
+      <div id="room-ready-option" hidden><label><input type="checkbox" id="room-ready"> Ready to drive</label></div>
       <div id="room-event"></div>
       <fieldset><legend>Drivers</legend><div id="room-drivers"></div></fieldset>
       <fieldset id="room-plan" hidden><legend>Plan a race</legend>
@@ -56,6 +56,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const active = element('room-active');
   const joinActions = element('room-join-actions');
   const ready = element('room-ready');
+  const readyOption = element('room-ready-option');
   const notice = element('room-event');
   const plan = element('room-plan');
   const course = element('race-route');
@@ -66,8 +67,9 @@ document.addEventListener('DOMContentLoaded', () => {
   name.addEventListener('change', () => {
     try { localStorage.setItem('roadster-display-name', name.value); } catch { /* Private browser storage. */ }
   });
-  let session, packet, busy = false, joining = false;
+  let session, packet, busy = false, joining = false, startDrive = false;
   let lastPose = null, lastSync = 0;
+  let startGame = window.roadsterStartGame;
   let rosterKey = '', resultKey = '';
   async function request(data) {
     const response = await fetch('/api/room', {
@@ -84,13 +86,14 @@ document.addEventListener('DOMContentLoaded', () => {
     invite.hidden = true;
     invite.value = '';
     packet = '{"peers":[],"count":0}';
-    lastPose = null;
+    startDrive = false;
     drivers.replaceChildren();
     results.replaceChildren();
     exitRace.hidden = true;
     active.hidden = true;
     joinActions.hidden = false;
     ready.checked = false;
+    readyOption.hidden = true;
     notice.replaceChildren();
     activeRace = null;
     rosterKey = resultKey = eventKey = '';
@@ -100,6 +103,17 @@ document.addEventListener('DOMContentLoaded', () => {
     if (code) url.searchParams.set('room', code);
     else url.searchParams.delete('room');
     return url;
+  }
+  function enterFreeDrive() {
+    startDrive = true;
+    lobby.open = false;
+    document.querySelector('canvas')?.focus();
+    startIfReady();
+  }
+  function startIfReady() {
+    if (!startDrive || !startGame) return;
+    startDrive = false;
+    if (!lastPose) startGame();
   }
   async function join(create, requested) {
     if (joining) return;
@@ -131,9 +145,10 @@ document.addEventListener('DOMContentLoaded', () => {
       course.replaceChildren(...routes.map(route => new Option(route.title, route.id)));
       populateLaps();
       status.textContent = 'Room ' + code + ' · Share the link';
-      document.querySelector('canvas')?.focus();
+      enterFreeDrive();
     } catch (error) {
       status.textContent = error.status ? error.message : 'Room server unavailable.';
+      lobby.open = true;
     } finally { joining = false; }
   }
   element('room-create').onclick = () => join('create');
@@ -238,6 +253,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (raceId && raceId !== activeRace) lobby.open = false;
     activeRace = raceId;
     const self = data.lobby?.self;
+    readyOption.hidden = data.lobby?.public !== false;
     if (data.lobby) element('room-lobby-title').textContent = data.lobby.name + ' · ' + data.lobby.code +
       ' · ' + data.count + '/' + data.lobby.maximum;
     const next = JSON.stringify({ self, roster: data.drivers, racing: Boolean(data.race), color: data.color });
@@ -280,17 +296,29 @@ document.addEventListener('DOMContentLoaded', () => {
     if (data.race?.finished) lobby.open = true;
   }
   const requestedRoom = new URLSearchParams(location.search).get('room');
-  if (requestedRoom) { codeField.value = requestedRoom; lobby.open = true; }
+  if (requestedRoom) {
+    codeField.value = requestedRoom;
+    join(null, requestedRoom);
+  }
   addEventListener('pagehide', () => {
     if (session) navigator.sendBeacon('/api/room', new Blob([JSON.stringify({ action: 'leave', ...session })], { type: 'application/json' }));
   });
   window.roadsterRooms = {
+    attachGame(start) {
+      startGame = start;
+      startIfReady();
+    },
     color() { return color.selectedIndex; },
     selectColor(index) { color.selectedIndex = index; },
     open() { lobby.open = true; },
     enter() {
-      lobby.open = true;
-      if (!session && !new URLSearchParams(location.search).has('room')) join('quickJoin');
+      if (session) {
+        enterFreeDrive();
+        return;
+      }
+      const code = new URLSearchParams(location.search).get('room');
+      if (code) join(null, code);
+      else join('quickJoin');
     },
     leave() { lobby.querySelector('#room-leave').click(); lobby.open = false; },
     take() { const value = packet; packet = null; return value; },
