@@ -123,3 +123,10 @@
 - Rebuilt the Axalp pullout along the road's curve, eased the Zürich curbs where Sandstone Trail joins, and moved road signs clear of the driving lanes. Added speed-limit signs and collision geometry for timber, rock and street furniture.
 - Nearby traffic and remote player cars use simple kinematic collision boxes. Recovery checks nearby space before choosing a point on the road.
 - Unity passed all 13,805 pavement probes, all 36 junction checks, and collider checks across 70 pine groves. A continuous-collision test stopped a 90 km/h test car against a traffic collider. Chrome drove Interlaken, Axalp and the dunes and exercised recovery.
+
+## Development Prompt 3 · Phase E
+
+- Updated the original Blender Roadster with mirror housings, window seams, side intakes and diffuser trim. Garage paint applies to the body while the glass, metal and carbon materials retain their own finishes, including on remote cars.
+- Added an in-car view with a dashboard and a steering wheel driven by the front-wheel steering angle. The camera control cycles through chase, bonnet and cockpit views.
+- Added tire marks during slides and heavy braking, dust on loose ground and spray on wet pavement. Rain gradually reduces forward and lateral tire stiffness and increases the pavement's gloss.
+- Built Unity Web and verified all three cameras, wet driving, burnout, recovery, a 5.1 m hover and assisted landing in Chrome. A separate two-player Chrome run verified paint selection, Quick Join, and the configured flight race through takeoff and return to free drive.

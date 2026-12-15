@@ -51,7 +51,8 @@ namespace Roadster
         readonly HashSet<string> seen = new();
         SwissPrototype game;
         GameObject body;
-        Material paint, glass, rubber;
+        Material rubber;
+        Material[] coachworkMaterials;
         Camera view;
         Renderer[] localShell;
         MaterialPropertyBlock properties;
@@ -78,8 +79,7 @@ namespace Roadster
             game = prototype;
             body = model;
             view = camera;
-            paint = new Material(shader) { color = new Color(.09f, .50f, .58f) };
-            glass = new Material(shader) { color = new Color(.07f, .17f, .25f) };
+            coachworkMaterials = RoadsterAssembler.CoachworkMaterials(shader);
             rubber = new Material(shader) { color = new Color(.055f, .06f, .071f) };
             localShell = game.Car.transform.Find("Blender coachwork").GetComponentsInChildren<Renderer>();
             properties = new MaterialPropertyBlock();
@@ -203,7 +203,7 @@ namespace Roadster
         {
             properties.SetColor("_BaseColor", PaintColors[color]);
             foreach (Renderer part in shell)
-                if (part.name.IndexOf("canopy", StringComparison.OrdinalIgnoreCase) < 0) part.SetPropertyBlock(properties);
+                if (RoadsterAssembler.IsPaintable(part)) part.SetPropertyBlock(properties);
         }
 
         Transform CreateCar(string driver, Vector3 position, Quaternion orientation)
@@ -212,8 +212,7 @@ namespace Roadster
             root.SetParent(transform, false);
             root.SetPositionAndRotation(position, orientation);
             var coachwork = Instantiate(body, root, false);
-            foreach (var part in coachwork.GetComponentsInChildren<Renderer>())
-                part.sharedMaterial = part.name.IndexOf("canopy", StringComparison.OrdinalIgnoreCase) >= 0 ? glass : paint;
+            RoadsterAssembler.DressCoachwork(coachwork.transform, coachworkMaterials);
             foreach (var part in coachwork.GetComponentsInChildren<Collider>()) part.enabled = false;
             var tires = new StageGeometry();
             for (int side = -1; side <= 1; side += 2)
@@ -237,8 +236,8 @@ namespace Roadster
 
         void OnDestroy()
         {
-            Destroy(paint);
-            Destroy(glass);
+            if (coachworkMaterials != null)
+                foreach (Material material in coachworkMaterials) Destroy(material);
             Destroy(rubber);
         }
     }

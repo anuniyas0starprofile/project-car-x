@@ -35,11 +35,15 @@ namespace Roadster
         Rigidbody body;
         float steering, usedKWh;
         bool brakeActive;
-        WheelFrictionCurve[] normalGrip;
+        WheelFrictionCurve[] normalGrip, normalDriveGrip;
+        WorldConditions weather;
         ParticleSystem smoke;
         Material smokeMaterial;
+        Material skidMaterial;
         Texture2D smokeTexture;
+        readonly TrailRenderer[] skidMarks = new TrailRenderer[2];
         Transform coachwork;
+        Transform cabin, column;
         public bool Drifting { get; private set; }
         public bool BurningOut { get; private set; }
         public float SpeedKph => body ? body.linearVelocity.magnitude * 3.6f : 0;
@@ -61,7 +65,12 @@ namespace Roadster
             braking = bright;
             flight = flightRig;
             normalGrip = new WheelFrictionCurve[wheels.Length];
-            for (int i = 0; i < wheels.Length; i++) normalGrip[i] = wheels[i].collider.sidewaysFriction;
+            normalDriveGrip = new WheelFrictionCurve[wheels.Length];
+            for (int i = 0; i < wheels.Length; i++)
+            {
+                normalGrip[i] = wheels[i].collider.sidewaysFriction;
+                normalDriveGrip[i] = wheels[i].collider.forwardFriction;
+            }
             coachwork = transform.Find("Blender coachwork");
             smoke = new GameObject("Rear tire smoke").AddComponent<ParticleSystem>();
             smoke.transform.SetParent(transform, false);
@@ -101,6 +110,37 @@ namespace Roadster
             smokeTexture.Apply(false, true);
             smokeMaterial.SetTexture("_BaseMap", smokeTexture);
             smoke.GetComponent<ParticleSystemRenderer>().sharedMaterial = smokeMaterial;
+            skidMaterial = new Material(smokeMaterial);
+            skidMaterial.SetTexture("_BaseMap", Texture2D.whiteTexture);
+            skidMaterial.SetColor("_BaseColor", new Color(.055f, .046f, .043f, .6f));
+            for (int i = 0; i < skidMarks.Length; i++)
+            {
+                var mark = new GameObject("Rear tire track").AddComponent<TrailRenderer>();
+                mark.transform.SetParent(transform, false);
+                mark.sharedMaterial = skidMaterial;
+                mark.time = 6;
+                mark.startWidth = .16f;
+                mark.endWidth = .015f;
+                mark.minVertexDistance = .24f;
+                mark.alignment = LineAlignment.TransformZ;
+                mark.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mark.emitting = false;
+                skidMarks[i] = mark;
+            }
+        }
+
+        public void UseWeather(WorldConditions conditions) => weather = conditions;
+
+        public void ConfigureCockpit(Transform interior, Transform steeringWheel)
+        {
+            cabin = interior;
+            column = steeringWheel;
+            cabin.gameObject.SetActive(false);
+        }
+
+        public void ShowCockpit(bool visible)
+        {
+            if (cabin && cabin.gameObject.activeSelf != visible) cabin.gameObject.SetActive(visible);
         }
 
         void Awake()
@@ -151,6 +191,7 @@ namespace Roadster
             steering = Mathf.MoveTowards(steering, input.Steering * steeringLimit, steeringResponse * Time.fixedDeltaTime);
 
             float powerWatts = 0;
+            float wetness = weather ? weather.RoadWetness : 0;
             for (int i = 0; i < wheels.Length; i++)
             {
                 Wheel wheel = wheels[i];
@@ -162,8 +203,12 @@ namespace Roadster
                 if (HandbrakeEngaged && wheel.handbrake)
                     axle.brakeTorque = Mathf.Max(axle.brakeTorque, BurningOut ? 0 : Drifting ? handbrakeTorque * .24f : handbrakeTorque);
                 var grip = normalGrip[i];
+                grip.stiffness *= 1 - wetness * .24f;
+                var driveGrip = normalDriveGrip[i];
+                driveGrip.stiffness *= 1 - wetness * .19f;
                 if (Drifting && wheel.handbrake) grip.stiffness *= .35f;
                 if (Mathf.Abs(axle.sidewaysFriction.stiffness - grip.stiffness) > .01f) axle.sidewaysFriction = grip;
+                if (Mathf.Abs(axle.forwardFriction.stiffness - driveGrip.stiffness) > .01f) axle.forwardFriction = driveGrip;
                 powerWatts += Mathf.Abs(torque * axle.rpm) * (2 * Mathf.PI / 60);
             }
             if (groundedWheels > 0)
@@ -184,10 +229,39 @@ namespace Roadster
 
         void LateUpdate()
         {
-            var emission = smoke.emission;
-            emission.rateOverTime = BurningOut ? 25 : Drifting ? 14 : 0;
-            if (BurningOut || Drifting)
+            bool loose = false;
+            for (int i = 0; i < skidMarks.Length; i++)
             {
+                WheelCollider wheel = wheels[i + 2].collider;
+                var mark = skidMarks[i];
+                bool grounded = wheel.GetGroundHit(out WheelHit point);
+                bool asphalt = grounded && (point.collider.name == "Driveable asphalt" ||
+                    point.collider.name == "Circuit asphalt");
+                loose |= grounded && point.collider.name == "Alpine terrain collision";
+                bool skidding = asphalt && SpeedKph > 5 && (Drifting ||
+                    (brakeActive && Mathf.Abs(point.forwardSlip) > .28f));
+                if (grounded)
+                {
+                    Vector3 axis = Vector3.ProjectOnPlane(transform.forward, point.normal).normalized;
+                    mark.transform.SetPositionAndRotation(point.point + point.normal * .023f,
+                        Quaternion.LookRotation(point.normal, axis));
+                }
+                mark.emitting = skidding;
+            }
+            float wetness = weather ? weather.RoadWetness : 0;
+            float speedFactor = Mathf.InverseLerp(8, 75, SpeedKph);
+            bool dust = groundedWheels >= 2 && loose && wetness < .25f;
+            bool spray = groundedWheels >= 2 && !loose && wetness > .25f;
+            var emission = smoke.emission;
+            float particles = BurningOut ? 25 : Drifting ? 14 : dust ? speedFactor * 17 :
+                spray ? speedFactor * 18 * wetness : 0;
+            emission.rateOverTime = particles;
+            if (particles > 0)
+            {
+                var main = smoke.main;
+                main.startColor = BurningOut || Drifting ? Color.white :
+                    dust ? new Color(.92f, .73f, .53f, .88f) : new Color(.74f, .9f, 1f, .77f);
+                main.startLifetime = spray ? .38f : .58f;
                 if (!smoke.isPlaying) smoke.Play();
             }
             if (coachwork)
@@ -201,6 +275,7 @@ namespace Roadster
                 wheel.collider.GetWorldPose(out Vector3 position, out Quaternion rotation);
                 wheel.visual.SetPositionAndRotation(position, rotation);
             }
+            if (column && cabin.gameObject.activeSelf) column.localRotation = Quaternion.Euler(0, 0, steering * -3.1f);
         }
 
         public void Recover(Vector3 position, Quaternion rotation)
@@ -215,6 +290,11 @@ namespace Roadster
             groundedWheels = 0;
             HandbrakeEngaged = false;
             Drifting = BurningOut = false;
+            foreach (TrailRenderer mark in skidMarks)
+            {
+                mark.emitting = false;
+                mark.Clear();
+            }
         }
 
         public void Recharge()
@@ -226,6 +306,7 @@ namespace Roadster
         void OnDestroy()
         {
             Destroy(smokeMaterial);
+            Destroy(skidMaterial);
             Destroy(smokeTexture);
         }
     }

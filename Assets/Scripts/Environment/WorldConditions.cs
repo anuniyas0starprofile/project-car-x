@@ -18,6 +18,7 @@ namespace Roadster
         ParticleSystem rain;
         float nextUpdate, timeOffset, weatherOffset;
         public string Caption { get; private set; } = "Morning · Clear";
+        public float RoadWetness { get; private set; }
 
         public void Configure(FriendRooms friends, Light source, Camera camera, Material pavement, Shader shader)
         {
@@ -84,6 +85,7 @@ namespace Roadster
             float blend = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.72f, 1, time - period));
             int weather = (int)Mathf.Repeat((seconds + (rooms.Connected ? 0 : weatherOffset)) / 47, 4);
             bool wet = weather == 1;
+            RoadWetness = Mathf.MoveTowards(RoadWetness, wet ? 1 : 0, wet ? .065f : .035f);
             bool fog = weather == 2;
             Caption = Times[period] + " · " + Weather[weather];
             Color sky = Color.Lerp(SkyColor[period], SkyColor[next], blend);
@@ -97,7 +99,7 @@ namespace Roadster
             RenderSettings.fogColor = Color.Lerp(sky, new Color(.48f, .57f, .62f), fog ? .52f : wet ? .3f : 0);
             RenderSettings.skybox.SetColor("_SkyTint", sky);
             RenderSettings.skybox.SetFloat("_Exposure", Mathf.Lerp(.26f, 1.18f, Mathf.Clamp01(sun.intensity)));
-            road.SetFloat("_Smoothness", wet ? .68f : .12f);
+            road.SetFloat("_Smoothness", Mathf.Lerp(.12f, .68f, RoadWetness));
             road.color = wet ? new Color32(33, 43, 50, 255) : new Color32(51, 58, 67, 255);
             headlights.enabled = sun.intensity < .35f || fog;
             if (wet && !rain.isPlaying) rain.Play();

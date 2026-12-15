@@ -31,7 +31,7 @@ In Zürich Quarter, follow Tramway Street north to reach the Lucerne Link and Ol
 | Thruster jump | Space while the wheels are on the ground. |
 | Toggle experimental flight / assisted landing | F. Leave the tunnel before taking off. |
 | Ascend / descend in flight | Q / E. Release both keys to hover. |
-| Switch chase / bonnet camera | C |
+| Cycle chase, bonnet, and cockpit cameras | C |
 | Recover to the nearest road segment | R |
 | Refuel the flight tank | Stop at a marked fuel bay and press G. |
 | Pause / resume | Esc or P |

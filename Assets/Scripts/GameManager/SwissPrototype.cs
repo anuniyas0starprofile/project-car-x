@@ -101,6 +101,7 @@ namespace Roadster
             Conditions = gameObject.AddComponent<WorldConditions>();
             Conditions.Configure(Rooms, light, camera, landscape.RoadSurface, surfaceShader);
             Conditions.FollowCar(car.transform);
+            car.UseWeather(Conditions);
             var streets = gameObject.AddComponent<StreetLife>();
             streets.Configure(this, surfaceShader);
 

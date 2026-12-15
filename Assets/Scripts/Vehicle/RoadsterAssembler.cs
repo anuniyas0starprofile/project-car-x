@@ -11,12 +11,7 @@ namespace Roadster
             root.transform.SetPositionAndRotation(spawn.position, spawn.rotation);
             var visual = Object.Instantiate(bodyModel, root.transform, false);
             visual.name = "Blender coachwork";
-            foreach (var part in visual.GetComponentsInChildren<Renderer>())
-            {
-                bool glass = part.name.ToLowerInvariant().Contains("canopy");
-                part.sharedMaterial = glass ? Paint(shader, "Tinted glass", "183B50", .32f, .84f)
-                    : Paint(shader, "Glacier silver", "AEBFC8", .40f, .68f);
-            }
+            DressCoachwork(visual.transform, CoachworkMaterials(shader));
 
             var physics = root.AddComponent<Rigidbody>();
             physics.mass = 1275;
@@ -106,7 +101,50 @@ namespace Roadster
             flight.Configure(input, exhaust);
             var controller = root.AddComponent<RoadVehicle>();
             controller.Configure(input, wheels, new[] { rear }, tail, brake, flight);
+            var cabin = new GameObject("Cockpit").transform;
+            cabin.SetParent(root.transform, false);
+            var dash = new StageGeometry();
+            dash.Box(new Vector3(0, .96f, .81f), new Vector3(1.25f, .18f, .32f), Quaternion.identity);
+            dash.Box(new Vector3(0, .78f, .24f), new Vector3(.22f, .22f, .78f), Quaternion.identity);
+            dash.Create("Dashboard and console", cabin, carbon, shadows: false);
+            var instrument = new StageGeometry();
+            instrument.Box(new Vector3(0, 1.02f, .64f), new Vector3(.29f, .12f, .012f), Quaternion.identity);
+            instrument.Create("Instrument display", cabin, Paint(shader, "Backlit display", "255D6C", 0, .35f,
+                new Color(.09f, .36f, .48f)), shadows: false);
+            var column = new GameObject("Steering wheel").transform;
+            column.SetParent(cabin, false);
+            column.localPosition = new Vector3(-.27f, .985f, .52f);
+            var rim = new GameObject("Steering rim").transform;
+            rim.SetParent(column, false);
+            rim.localRotation = Quaternion.Euler(0, 90, 0);
+            Tube("Grip", .144f, .172f, .022f, rim, rubber);
+            var hub = new StageGeometry();
+            hub.Box(Vector3.zero, new Vector3(.28f, .025f, .046f), Quaternion.identity);
+            hub.Box(Vector3.zero, new Vector3(.093f, .078f, .06f), Quaternion.identity);
+            hub.Create("Steering hub", column, alloy, shadows: false);
+            controller.ConfigureCockpit(cabin, column);
             return controller;
+        }
+
+        public static bool IsPaintable(Renderer renderer) =>
+            renderer.name.StartsWith("Silver body", System.StringComparison.OrdinalIgnoreCase);
+
+        public static Material[] CoachworkMaterials(Shader shader) => new[]
+        {
+            Paint(shader, "Glacier silver", "AEBFC8", .40f, .68f),
+            Paint(shader, "Carbon composite", "17212C", .17f, .54f),
+            Paint(shader, "Machined insert", "485660", .72f, .68f),
+            Paint(shader, "Tinted glass", "183B50", .32f, .84f)
+        };
+
+        public static void DressCoachwork(Transform visual, Material[] materials)
+        {
+            foreach (var part in visual.GetComponentsInChildren<Renderer>())
+            {
+                string name = part.name;
+                int finish = IsPaintable(part) ? 0 : name.StartsWith("Carbon") ? 1 : name.StartsWith("Machined") ? 2 : 3;
+                part.sharedMaterial = materials[finish];
+            }
         }
 
         static WheelFrictionCurve TireFriction(float stiffness) => new()

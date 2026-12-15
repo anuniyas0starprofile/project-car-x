@@ -14,10 +14,10 @@ namespace Roadster
         Camera view;
         int perspective;
         public bool Preview { get; set; }
-        public string ViewName => perspective == 0 ? "CHASE" : "BONNET";
+        public string ViewName => perspective == 0 ? "CHASE" : perspective == 1 ? "BONNET" : "COCKPIT";
 
         public void Configure(RoadVehicle vehicle) => car = vehicle;
-        public void Cycle() => perspective = (perspective + 1) % 2;
+        public void Cycle() => perspective = (perspective + 1) % 3;
 
         void Awake() => view = GetComponent<Camera>();
 
@@ -31,6 +31,7 @@ namespace Roadster
         {
             Pose pose = GetPose();
             float dt = Time.unscaledDeltaTime;
+            car.ShowCockpit(!Preview && perspective == 2);
             transform.position = Vector3.Lerp(transform.position, pose.position, 1 - Mathf.Exp(-positionDamping * dt));
             transform.rotation = Quaternion.Slerp(transform.rotation, pose.rotation, 1 - Mathf.Exp(-rotationDamping * dt));
             float targetFov = Preview ? 50 : Mathf.Lerp(perspective == 0 ? 58 : 63, 74, Mathf.Clamp01(car.SpeedKph / 180));
@@ -42,6 +43,8 @@ namespace Roadster
             Transform target = car.transform;
             if (!Preview && perspective == 1)
                 return new Pose(target.TransformPoint(0, 1.27f, .78f), target.rotation);
+            if (!Preview && perspective == 2)
+                return new Pose(target.TransformPoint(-.27f, 1.19f, .08f), target.rotation * Quaternion.Euler(4, 0, 0));
 
             Vector3 focus = target.TransformPoint(0, 1.0f, Preview ? 0 : 1.55f);
             Vector3 position;

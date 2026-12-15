@@ -1,4 +1,4 @@
-"""Run in Blender background mode to regenerate the original prototype body."""
+"""Run in Blender background mode to regenerate the Roadster body and trim."""
 from pathlib import Path
 import bpy
 from mathutils import Vector
@@ -42,6 +42,39 @@ def surface(name, stations, profile):
     model.select_set(False)
     return model
 
+def strip(name, points, width, finish):
+    curve = bpy.data.curves.new(name, 'CURVE')
+    curve.dimensions = '3D'
+    curve.resolution_u = 7
+    curve.bevel_depth = width
+    curve.bevel_resolution = 2
+    path = curve.splines.new('BEZIER')
+    path.bezier_points.add(len(points) - 1)
+    for point, location in zip(path.bezier_points, points):
+        point.co = location
+        point.handle_left_type = 'AUTO'
+        point.handle_right_type = 'AUTO'
+    lens = bpy.data.objects.new(name, curve)
+    bpy.context.collection.objects.link(lens)
+    lens.data.materials.append(finish)
+    bpy.context.view_layer.objects.active = lens
+    lens.select_set(True)
+    bpy.ops.object.convert(target='MESH')
+    lens.select_set(False)
+
+def panel(name, vertices, finish):
+    data = bpy.data.meshes.new(name)
+    data.from_pydata(vertices, [], [(0, 1, 2, 3)])
+    data.update()
+    piece = bpy.data.objects.new(name, data)
+    bpy.context.collection.objects.link(piece)
+    piece.data.materials.append(finish)
+    solid = piece.modifiers.new('Thickness', 'SOLIDIFY')
+    solid.thickness = .024
+    bevel = piece.modifiers.new('Rounded edge', 'BEVEL')
+    bevel.width = .014
+    bevel.segments = 3
+
 def body():
     shape = [(-.80, 0), (-.98, .20), (-1, .65), (-.88, .91),
              (-.55, 1), (0, .99), (.55, 1), (.88, .91),
@@ -80,6 +113,26 @@ def material(name, color, metallic, roughness):
 
 body().data.materials.append(material("Glacier silver", (.64, .75, .82), .65, .28))
 canopy().data.materials.append(material("Blue-black canopy", (.024, .055, .085), .34, .19))
+carbon = material("Carbon composite", (.027, .035, .045), .18, .34)
+ceramic = material("Machined insert", (.15, .20, .25), .72, .28)
+for side in (-1, 1):
+    def mirror(points):
+        return [(side * x, y, z) for x, y, z in points]
+    strip("Carbon window seam", mirror([(.53, -1.02, .821), (.71, -.65, .909),
+        (.74, -.12, .930), (.72, .34, .950), (.63, .77, .942), (.46, 1.13, .896)]), .012, carbon)
+    strip("Carbon rocker", mirror([(.92, -.93, .297), (.952, -.51, .257),
+        (.933, .20, .255), (.97, .83, .308)]), .028, carbon)
+    strip("Carbon rear intake", mirror([(.90, 1.62, .406), (.82, 1.92, .397),
+        (.63, 2.106, .472), (.37, 2.123, .471)]), .028, carbon)
+    strip("Carbon mirror stalk", mirror([(.71, -.62, .971), (.80, -.65, 1.00),
+        (.92, -.62, 1.02)]), .023, carbon)
+    panel("Machined mirror housing", mirror([(.87, -.73, 1.048), (.99, -.74, 1.047),
+        (1.05, -.60, 1.023), (.89, -.57, 1.007)]), ceramic)
+    panel("Carbon side intake", mirror([(.951, .40, .513), (.991, .87, .594),
+        (.974, .82, .401), (.949, .49, .358)]), carbon)
+for channel in (-.56, -.28, 0, .28, .56):
+    panel("Carbon diffuser strake", [(channel, 1.78, .277), (channel, 2.15, .30),
+        (channel, 2.135, .39), (channel, 1.80, .365)], carbon)
 bpy.context.scene.unit_settings.system = "METRIC"
 for screen in bpy.data.screens:
     for area in screen.areas:
