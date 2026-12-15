@@ -64,7 +64,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const plan = element('room-plan');
   const course = element('race-route');
   const laps = element('race-laps');
-  let routes = [], eventKey = '', activeRace = null;
+  let routes = [], eventKey = '', activeRace = null, eventAnnounced = false;
   let tilt = 0, neutral = null, tiltEnabled = false, tiltSample = 0, tiltSupported = false;
   const tiltButton = mobile ? document.createElement('button') : null;
   if (tiltButton) {
@@ -72,7 +72,7 @@ document.addEventListener('DOMContentLoaded', () => {
     tiltButton.hidden = true;
     tiltButton.textContent = 'Tilt steering';
     tiltButton.setAttribute('aria-pressed', 'false');
-    css.textContent += '#roadster-tilt{position:fixed;z-index:19;left:max(12px,env(safe-area-inset-left));top:calc(env(safe-area-inset-top) + 80px);color:#e8f6fb;background:#152a38;border:1px solid #577782;border-radius:6px;padding:7px 12px;font:14px system-ui}';
+    css.textContent += '#roadster-tilt{position:fixed;z-index:19;left:max(12px,env(safe-area-inset-left));top:calc(env(safe-area-inset-top,0px) + 156px);color:#e8f6fb;background:#152a38;border:1px solid #577782;border-radius:6px;padding:7px 12px;font:14px system-ui}';
     document.body.appendChild(tiltButton);
     tiltButton.onclick = async () => {
       if (!tiltEnabled) {
@@ -152,6 +152,7 @@ document.addEventListener('DOMContentLoaded', () => {
     readyOption.hidden = true;
     notice.replaceChildren();
     activeRace = null;
+    eventAnnounced = false;
     rosterKey = resultKey = eventKey = '';
   }
   function urlFor(code) {
@@ -242,7 +243,8 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       await request({ action, ...params, ...session });
       if (action === 'invite') status.textContent = 'Race invite sent.';
-      if (action === 'accept' || action === 'exitRace') lobby.open = false;
+      if (action === 'accept' || action === 'exitRace' || action === 'raceReply' && params.answer === 'declined')
+        lobby.open = false;
     } catch (error) { status.textContent = error.message; }
   }
   exitRace.onclick = () => raceAction('exitRace');
@@ -261,7 +263,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (next === eventKey) return;
     eventKey = next;
     notice.replaceChildren();
-    if (!event || data.race) return;
+    if (!event || data.race) {
+      eventAnnounced = false;
+      return;
+    }
     const form = document.createElement('fieldset');
     const legend = document.createElement('legend');
     legend.textContent = routes.find(route => route.id === event.route)?.title ?? 'Race invitation';
@@ -286,7 +291,10 @@ document.addEventListener('DOMContentLoaded', () => {
       button('Cancel race', 'raceCancel', {});
     }
     notice.appendChild(form);
-    if (!event.answer) lobby.open = true;
+    if (!event.answer && !eventAnnounced) {
+      eventAnnounced = true;
+      lobby.open = true;
+    }
   }
   function showRace(data) {
     const raceId = data.race?.id ?? null;
