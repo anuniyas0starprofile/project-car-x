@@ -293,7 +293,8 @@ export async function handleRoom(request, response, inviteBase = '') {
     const [x, y, z, qx, qy, qz, qw] = other.pose;
     const distance = player.pose ? Math.hypot(x - player.pose[0], y - player.pose[1], z - player.pose[2]) : 0;
     if (capacity(room) <= 12 || (player.pose && distance <= 200))
-      peers.push({ id: other.publicId, name: other.name, color: other.color, x, y, z, qx, qy, qz, qw, distance });
+      peers.push({ id: other.publicId, name: other.name, color: other.color, x, y, z, qx, qy, qz, qw, distance,
+        poseTime: (other.seen - room.epoch) / 1000 });
   }
   if (capacity(room) > 12) {
     peers.sort((a, b) => a.distance - b.distance);

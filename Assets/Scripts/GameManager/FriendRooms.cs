@@ -12,6 +12,7 @@ namespace Roadster
         {
             public string id, name, color;
             public float x, y, z, qx, qy, qz, qw;
+            public float poseTime;
         }
 
         [Serializable]
@@ -32,6 +33,7 @@ namespace Roadster
             public RaceState race;
             public int count;
             public float seconds;
+            public float transit;
             public WatchState watch;
         }
 
@@ -62,6 +64,8 @@ namespace Roadster
             public TrafficContact contact;
             public string name;
             public Vector3 position;
+            public Vector3 velocity;
+            public float sampleTime, sampleAge;
             public Quaternion orientation;
             public int color = -1;
             public Renderer[] shell;
@@ -75,7 +79,7 @@ namespace Roadster
         readonly HashSet<string> seen = new();
         SwissPrototype game;
         GameObject body;
-        Material rubber;
+        Material rubber, wheelAlloy;
         Material headlamps, tailLamps;
         Material[] coachworkMaterials;
         Camera view;
@@ -112,6 +116,7 @@ namespace Roadster
             view = camera;
             coachworkMaterials = RoadsterAssembler.CoachworkMaterials(shader);
             rubber = new Material(shader) { color = new Color(.055f, .06f, .071f) };
+            wheelAlloy = new Material(shader) { color = new Color(.35f, .39f, .43f) };
             headlamps = new Material(shader) { color = new Color(.73f, .86f, .91f) };
             tailLamps = new Material(shader) { color = new Color(.66f, .035f, .07f) };
             headlamps.EnableKeyword("_EMISSION");
@@ -194,12 +199,15 @@ namespace Roadster
 
         void FixedUpdate()
         {
-            float blend = 1 - Mathf.Exp(-12 * Time.fixedDeltaTime);
+            float blend = 1 - Mathf.Exp(-20 * Time.fixedDeltaTime);
+            float sinceReply = Time.unscaledTime - lastReply;
             foreach (RemoteCar car in cars.Values)
             {
                 Transform model = car.model;
+                float prediction = Mathf.Clamp(car.sampleAge + sinceReply, 0, .25f);
+                Vector3 target = car.position + car.velocity * prediction;
                 float amount = (model.position - car.position).sqrMagnitude > 1600 ? 1 : blend;
-                var pose = new Pose(Vector3.Lerp(model.position, car.position, amount),
+                var pose = new Pose(Vector3.Lerp(model.position, target, amount),
                     Quaternion.Slerp(model.rotation, car.orientation, amount));
                 car.contact.Move(pose, game.Car.transform.position);
             }
@@ -231,6 +239,16 @@ namespace Roadster
                     car.shell = car.model.GetChild(0).GetComponentsInChildren<Renderer>();
                     cars.Add(peer.id, car);
                 }
+                else if (peer.poseTime != car.sampleTime)
+                {
+                    float elapsed = peer.poseTime - car.sampleTime;
+                    Vector3 travel = position - car.position;
+                    car.velocity = car.sampleTime > 0 && elapsed > .025f && elapsed < .8f &&
+                        travel.sqrMagnitude <= Mathf.Pow(125 * elapsed, 2)
+                        ? travel / elapsed : Vector3.zero;
+                }
+                car.sampleTime = peer.poseTime;
+                car.sampleAge = peer.poseTime > 0 ? Mathf.Max(0, snapshot.seconds - peer.poseTime) + snapshot.transit : 0;
                 int color = Mathf.Max(0, Array.IndexOf(PaintNames, peer.color));
                 if (color != car.color)
                 {
@@ -281,10 +299,16 @@ namespace Roadster
             RoadsterAssembler.DressCoachwork(coachwork.transform, coachworkMaterials);
             foreach (var part in coachwork.GetComponentsInChildren<Collider>()) part.enabled = false;
             var tires = new StageGeometry();
+            var hubs = new StageGeometry();
             for (int side = -1; side <= 1; side += 2)
             for (int axle = -1; axle <= 1; axle += 2)
-                tires.Box(new Vector3(side * .89f, .34f, axle * 1.31f), new Vector3(.28f, .66f, .66f), Quaternion.identity);
+            {
+                var center = new Vector3(side * .89f, .36f, axle * 1.31f);
+                RoadsterAssembler.AddWheelRing(tires, center, .249f, .36f, .127f);
+                RoadsterAssembler.AddWheelRing(hubs, center, 0, .25f, .132f);
+            }
             tires.Create("Friend car tires", root, rubber);
+            hubs.Create("Friend car wheel hubs", root, wheelAlloy);
             var front = new StageGeometry();
             var back = new StageGeometry();
             for (int side = -1; side <= 1; side += 2)
@@ -332,6 +356,7 @@ namespace Roadster
             if (coachworkMaterials != null)
                 foreach (Material material in coachworkMaterials) Destroy(material);
             Destroy(rubber);
+            Destroy(wheelAlloy);
             Destroy(headlamps);
             Destroy(tailLamps);
         }

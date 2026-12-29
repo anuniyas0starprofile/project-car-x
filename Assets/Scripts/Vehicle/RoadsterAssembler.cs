@@ -174,18 +174,23 @@ namespace Roadster
         static void Tube(string name, float inner, float outer, float halfWidth, Transform parent, Material mat)
         {
             var mesh = new StageGeometry();
+            AddWheelRing(mesh, Vector3.zero, inner, outer, halfWidth);
+            mesh.Create(name, parent, mat);
+        }
+
+        internal static void AddWheelRing(StageGeometry mesh, Vector3 center, float inner, float outer, float halfWidth)
+        {
             const int sides = 28;
             for (int i = 0; i < sides; i++)
             {
                 Vector3 a = Quaternion.AngleAxis(360f * i / sides, Vector3.right) * Vector3.up;
                 Vector3 b = Quaternion.AngleAxis(360f * (i + 1) / sides, Vector3.right) * Vector3.up;
-                Vector3 left = Vector3.left * halfWidth;
-                Vector3 right = -left;
+                Vector3 left = center + Vector3.left * halfWidth;
+                Vector3 right = center + Vector3.right * halfWidth;
                 mesh.Quad(left + a * outer, left + b * outer, right + b * outer, right + a * outer);
                 mesh.Quad(right + a * outer, right + b * outer, right + b * inner, right + a * inner);
                 mesh.Quad(left + b * outer, left + a * outer, left + a * inner, left + b * inner);
             }
-            mesh.Create(name, parent, mat);
         }
     }
 }

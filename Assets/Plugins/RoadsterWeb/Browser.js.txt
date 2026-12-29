@@ -32,7 +32,8 @@ document.addEventListener('DOMContentLoaded', () => {
       <button id="room-copy">Copy invite link</button>
       <div id="room-ready-option" hidden><label><input type="checkbox" id="room-ready"> Ready to drive</label></div>
       <div id="room-event"></div>
-      <fieldset><legend>Drivers</legend><div id="room-drivers"></div></fieldset>
+      <fieldset id="room-race-drivers" tabindex="-1"><legend>Race with other drivers</legend>
+        <p id="room-race-help"></p><div id="room-drivers"></div></fieldset>
       <fieldset id="room-plan" hidden><legend>Plan a race</legend>
         <label>Route <select id="race-route"></select></label>
         <label>Starting grid <select id="race-start"><option value="0">East</option><option value="1">West</option></select></label>
@@ -51,6 +52,12 @@ document.addEventListener('DOMContentLoaded', () => {
     </div>
   </section>`;
   document.body.appendChild(lobby);
+  const raceShortcut = document.createElement('button');
+  raceShortcut.id = 'roadster-races';
+  raceShortcut.hidden = true;
+  raceShortcut.textContent = 'Races';
+  css.textContent += '#roadster-races{position:fixed;z-index:20;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 102px);padding:6px 14px;border:1px solid #577782;border-radius:6px;background:#152a38;color:#e8f6fb;font:14px system-ui;cursor:pointer}#roadster-friends[open]+#roadster-races{visibility:hidden}';
+  lobby.after(raceShortcut);
 
   const status = lobby.querySelector('#room-status');
   const codeField = lobby.querySelector('#room-code');
@@ -59,6 +66,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const name = lobby.querySelector('#room-name');
   const color = lobby.querySelector('#room-color');
   const drivers = lobby.querySelector('#room-drivers');
+  const raceHelp = lobby.querySelector('#room-race-help');
+  raceShortcut.onclick = () => {
+    lobby.open = true;
+    const target = lobby.querySelector('#room-event fieldset') || lobby.querySelector('#room-race-drivers');
+    target.scrollIntoView({ block: 'nearest' });
+  };
   const results = lobby.querySelector('#room-results');
   const exitRace = lobby.querySelector('#room-exit-race');
   const element = id => lobby.querySelector('#' + id);
@@ -143,6 +156,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
   function clear() {
+    raceShortcut.hidden = true;
     if (session) request({ action: 'leave', ...session }).catch(() => {});
     session = null;
     invite.hidden = true;
@@ -343,9 +357,15 @@ document.addEventListener('DOMContentLoaded', () => {
       element('room-lobby-title').textContent = roomLabel + ' · ' + data.count + '/' + data.lobby.maximum;
     }
     playerSummary.textContent = data.count + (data.count === 1 ? ' player online' : ' players online');
+    raceShortcut.hidden = Boolean(data.race) || !lastPose;
+    raceHelp.hidden = !raceHelp.textContent || Boolean(data.race) || Boolean(data.event);
     const next = JSON.stringify({ self, roster: data.drivers, racing: Boolean(data.race), color: data.color });
     if (next !== rosterKey) {
       rosterKey = next;
+      const nearby = data.drivers.some(driver => !driver.racing && (driver.nearby || driver.challenge));
+      raceHelp.textContent = data.lobby?.public && !nearby
+        ? 'Drive within 26 m of another player to challenge them.' : '';
+      raceHelp.hidden = !raceHelp.textContent || Boolean(data.race) || Boolean(data.event);
       drivers.replaceChildren();
       if (self) drivers.appendChild(driverRow({ ...self, color: data.color },
         ' · You' + (self.host ? ' · Host' : '') + (self.ready ? ' · Ready' : '')));
@@ -424,10 +444,12 @@ document.addEventListener('DOMContentLoaded', () => {
       const current = session;
       busy = true;
       lastSync = Date.now();
+      const sentAt = performance.now();
       try {
         const data = await request({ action: 'sync', ...current, pose, color: color.value,
           name: name.value, ready: ready.checked });
         if (session !== current) return;
+        data.transit = Math.min(.125, (performance.now() - sentAt) / 2000);
         packet = JSON.stringify(data);
         status.textContent = (data.lobby?.public ? 'Public free drive' : 'Room ' + current.code) +
           ' · ' + data.count + (data.count === 1 ? ' driver' : ' drivers');
