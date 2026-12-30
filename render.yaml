@@ -3,7 +3,7 @@ services:
     name: roadster-world-tour
     runtime: node
     plan: free
-    buildCommand: node --check Builds/Web/serve.mjs && node --check Builds/Web/rooms.mjs
+    buildCommand: npm ci --omit=dev && node --check Builds/Web/serve.mjs && node --check Builds/Web/rooms.mjs && node --check Builds/Web/room-stream.mjs
     startCommand: node Builds/Web/serve.mjs
     healthCheckPath: /healthz
     envVars:

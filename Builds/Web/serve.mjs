@@ -4,6 +4,12 @@ import { createServer } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleRoom } from './rooms.mjs';
+import { attachRoomStream } from './room-stream.mjs';
+
+const { WebSocketServer } = await import('ws').catch(error => {
+  if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error;
+  return {};
+});
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const port = Number(process.env.ROADSTER_PORT ?? process.env.PORT ?? '8080');
@@ -89,7 +95,9 @@ const serve = async (request, response) => {
 };
 
 function listen(address, number) {
-  createServer(serve).listen(number, address, () => console.log(`Roadster is serving at http://${address}:${number}/`));
+  const server = createServer(serve);
+  if (WebSocketServer) attachRoomStream(server, WebSocketServer);
+  server.listen(number, address, () => console.log(`Roadster is serving at http://${address}:${number}/`));
 }
 
 listen(host, port);

@@ -136,6 +136,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let session, packet, busy = false, joining = false, startDrive = false;
   let pendingSync = false;
   let lastPose = null, lastSync = 0;
+  let roomSocket = null, socketRetryAt = 0, lastSocketMessage = 0, socketTransit = 0;
   let startGame = window.roadsterStartGame;
   let rosterKey = '', resultKey = '';
   async function request(data) {
@@ -157,6 +158,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
   function clear() {
+    closeRoomStream();
+    socketRetryAt = 0;
     pendingSync = false;
     raceShortcut.hidden = true;
     if (session) request({ action: 'leave', ...session }).catch(() => {});
@@ -414,7 +417,70 @@ document.addEventListener('DOMContentLoaded', () => {
     codeField.value = requestedRoom;
     join(null, requestedRoom);
   }
+  function applyRoomSnapshot(data, transit) {
+    data.transit = transit;
+    packet = JSON.stringify(data);
+    status.textContent = (data.lobby?.public ? 'Public free drive' : 'Room ' + session.code) +
+      ' · ' + data.count + (data.count === 1 ? ' driver' : ' drivers');
+    showRace(data);
+  }
+  function showSyncError(error) {
+    if (error.status === 404 || error.status === 410) {
+      clear();
+      lobby.open = true;
+    }
+    status.textContent = !error.status || error.status >= 500 ? 'Reconnecting…' : error.message;
+  }
+  function closeRoomStream() {
+    const socket = roomSocket;
+    roomSocket = null;
+    socket?.close();
+  }
+  function sendRoomUpdate(update) {
+    const now = Date.now();
+    if (roomSocket && now - lastSocketMessage > 3500) {
+      closeRoomStream();
+      socketRetryAt = now + 10000;
+    }
+    if (!roomSocket && now >= socketRetryAt && typeof WebSocket === 'function') {
+      const url = new URL('/api/room-stream', location.href);
+      url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const socket = new WebSocket(url);
+      roomSocket = socket;
+      lastSocketMessage = now;
+      socketTransit = 0;
+      socket.addEventListener('open', () => {
+        if (roomSocket === socket) lastSocketMessage = Date.now();
+      });
+      socket.addEventListener('message', event => {
+        if (roomSocket !== socket || !session) return;
+        let message;
+        try { message = JSON.parse(event.data); } catch { return; }
+        if (!message) return;
+        lastSocketMessage = Date.now();
+        if (Number.isFinite(message.echo)) {
+          socketTransit = Math.min(.125, Math.max(0, (performance.now() - message.echo) / 2000));
+        } else if (message.snapshot) {
+          applyRoomSnapshot(message.snapshot, socketTransit);
+        } else if (message.status) {
+          showSyncError({ status: message.status, message: message.error });
+        }
+      });
+      socket.addEventListener('close', () => {
+        if (roomSocket !== socket) return;
+        roomSocket = null;
+        socketRetryAt = Date.now() + 10000;
+        if (session) void window.roadsterRooms.sync(lastPose);
+      });
+    }
+    if (roomSocket?.readyState !== 1) return false;
+    if (roomSocket.bufferedAmount < 2048) {
+      roomSocket.send(JSON.stringify({ ...update, sentAt: performance.now() }));
+    }
+    return true;
+  }
   addEventListener('pagehide', () => {
+    closeRoomStream();
     if (session) navigator.sendBeacon('/api/room', new Blob([JSON.stringify({ action: 'leave', ...session })], { type: 'application/json' }));
   });
   window.roadsterRooms = {
@@ -448,26 +514,19 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
       const current = session;
-      busy = true;
       pendingSync = false;
       lastSync = Date.now();
+      const update = { action: 'sync', ...current, pose, color: color.value, name: name.value, ready: ready.checked };
+      if (sendRoomUpdate(update)) return;
+      busy = true;
       const sentAt = performance.now();
       try {
-        const data = await request({ action: 'sync', ...current, pose, color: color.value,
-          name: name.value, ready: ready.checked });
+        const data = await request(update);
         if (session !== current) return;
-        data.transit = Math.min(.125, (performance.now() - sentAt) / 2000);
-        packet = JSON.stringify(data);
-        status.textContent = (data.lobby?.public ? 'Public free drive' : 'Room ' + current.code) +
-          ' · ' + data.count + (data.count === 1 ? ' driver' : ' drivers');
-        showRace(data);
+        applyRoomSnapshot(data, Math.min(.125, (performance.now() - sentAt) / 2000));
       } catch (error) {
         if (session !== current) return;
-        if (error.status === 404 || error.status === 410) {
-          clear();
-          lobby.open = true;
-        }
-        status.textContent = !error.status || error.status >= 500 ? 'Reconnecting…' : error.message;
+        showSyncError(error);
       } finally {
         busy = false;
         if (session && pendingSync && Date.now() - lastSync >= 160)

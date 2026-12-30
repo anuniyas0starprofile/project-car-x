@@ -4,6 +4,7 @@
 /[Ll]ogs/
 /[Uu]ser[Ss]ettings/
 /.local/
+/node_modules/
 *.blend1
 *.csproj
 *.sln
