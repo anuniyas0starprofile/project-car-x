@@ -134,12 +134,13 @@ document.addEventListener('DOMContentLoaded', () => {
     try { localStorage.setItem('roadster-display-name', name.value); } catch { /* Private browser storage. */ }
   });
   let session, packet, busy = false, joining = false, startDrive = false;
+  let pendingSync = false;
   let lastPose = null, lastSync = 0;
   let startGame = window.roadsterStartGame;
   let rosterKey = '', resultKey = '';
   async function request(data) {
     const abort = new AbortController();
-    const timeout = setTimeout(() => abort.abort(), 10000);
+    const timeout = setTimeout(() => abort.abort(), data.action === 'sync' ? 3500 : 10000);
     try {
       const response = await fetch('/api/room', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -156,6 +157,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
   function clear() {
+    pendingSync = false;
     raceShortcut.hidden = true;
     if (session) request({ action: 'leave', ...session }).catch(() => {});
     session = null;
@@ -440,9 +442,14 @@ document.addEventListener('DOMContentLoaded', () => {
     async sync(pose) {
       lastPose = pose;
       if (tiltButton) tiltButton.hidden = !pose || !tiltSupported;
-      if (!session || busy) return;
+      if (!session) return;
+      if (busy) {
+        pendingSync = Boolean(pose);
+        return;
+      }
       const current = session;
       busy = true;
+      pendingSync = false;
       lastSync = Date.now();
       const sentAt = performance.now();
       try {
@@ -460,8 +467,12 @@ document.addEventListener('DOMContentLoaded', () => {
           clear();
           lobby.open = true;
         }
-        status.textContent = error.status ? error.message : 'Reconnecting…';
-      } finally { busy = false; }
+        status.textContent = !error.status || error.status >= 500 ? 'Reconnecting…' : error.message;
+      } finally {
+        busy = false;
+        if (session && pendingSync && Date.now() - lastSync >= 160)
+          void window.roadsterRooms.sync(lastPose);
+      }
     }
   };
   setInterval(() => {

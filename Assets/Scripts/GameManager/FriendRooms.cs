@@ -194,7 +194,7 @@ namespace Roadster
                 Apply(JsonUtility.FromJson<Snapshot>(json));
             }
 #endif
-            if (Connected && Time.unscaledTime - lastReply > 8) Apply(new Snapshot());
+            if (Connected && !game.InRace && Time.unscaledTime - lastReply > 8) Apply(new Snapshot());
         }
 
         void FixedUpdate()
