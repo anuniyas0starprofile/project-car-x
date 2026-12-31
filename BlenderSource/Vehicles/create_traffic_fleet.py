@@ -1,10 +1,12 @@
 """Export the original Swiss traffic fleet from Blender."""
 from pathlib import Path
 from math import pi
+import os
 import bpy
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "Assets/Resources/Traffic"
+DETAIL = os.environ.get("ROADSTER_PC_BODY") == "1"
+OUT = ROOT / ("Assets/Resources/PcVehicles/Traffic" if DETAIL else "Assets/Resources/Traffic")
 OUT.mkdir(parents=True, exist_ok=True)
 
 
@@ -64,6 +66,14 @@ def loft(name, stations, profile, coating):
     for face in data.polygons:
         face.use_smooth = len(face.vertices) == 4
     obj.select_set(False)
+    if DETAIL:
+        bevel = obj.modifiers.new("Keep the fascia shape", "BEVEL")
+        bevel.width = .025
+        bevel.segments = 2
+        bevel.limit_method = "ANGLE"
+        bevel.angle_limit = .7
+        surface = obj.modifiers.new("Smooth body and glazing", "SUBSURF")
+        surface.levels = surface.render_levels = 1
     return finish(obj, name, coating)
 
 
@@ -75,7 +85,7 @@ def wheels(track, axles, radius, width):
                 ("Alloy rim", track + width * .49, radius * .68, .035, metal),
                 ("Hub", track + width * .53, radius * .24, .044, trim),
             ):
-                bpy.ops.mesh.primitive_cylinder_add(vertices=20, radius=r, depth=depth,
+                bpy.ops.mesh.primitive_cylinder_add(vertices=32 if DETAIL else 20, radius=r, depth=depth,
                     location=(side * x, axle, radius), rotation=(0, pi / 2, 0))
                 wheel = finish(bpy.context.object, name, coating, .013)
                 for face in wheel.data.polygons:

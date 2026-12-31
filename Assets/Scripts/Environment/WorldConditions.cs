@@ -28,6 +28,26 @@ namespace Roadster
         public string Caption { get; private set; } = "Morning · Clear";
         public float RoadWetness { get; private set; }
         public bool NightLights { get; private set; }
+#if UNITY_STANDALONE_WIN
+        public float RainIntensity => rainfall;
+        public float SnowIntensity { get; private set; }
+        float? benchmarkClock;
+
+        internal void SetBenchmarkDaylight()
+        {
+            benchmarkClock = 90;
+            SetBenchmarkWeather(.23f);
+        }
+
+        internal void SetBenchmarkWeather(float sample)
+        {
+            weatherOffset = sample * WeatherPeriod - (benchmarkClock ?? Time.unscaledTime);
+            cloudCover = sample > 1 && sample < 2 ? .94f : .19f;
+            rainfall = sample > 1 && sample < 2 ? .50f : 0;
+            fog = sample > 2 && sample < 3 ? .38f : 0;
+            SnowIntensity = sample > 3 ? .12f : 0;
+        }
+#endif
 
         public void Configure(FriendRooms friends, Light source, Camera camera, Material pavement, Shader shader)
         {
@@ -62,6 +82,12 @@ namespace Roadster
             velocity.enabled = true;
             velocity.space = ParticleSystemSimulationSpace.World;
             velocity.y = new ParticleSystem.MinMaxCurve(-12);
+#if UNITY_STANDALONE_WIN
+            main.startSizeX = .008f;
+            main.startSizeY = .22f;
+            main.startSizeZ = .008f;
+            velocity.x = new ParticleSystem.MinMaxCurve(1.15f);
+#endif
             var emission = rain.emission;
             emission.rateOverTime = 140;
             rainMaterial = new Material(shader) { color = new Color(.66f, .78f, .85f) };
@@ -138,6 +164,9 @@ namespace Roadster
             if (Time.unscaledTime < nextUpdate) return;
             nextUpdate = Time.unscaledTime + SampleTime;
             float seconds = rooms.Connected ? rooms.RoomSeconds : Time.unscaledTime;
+#if UNITY_STANDALONE_WIN
+            if (benchmarkClock.HasValue) seconds = benchmarkClock.Value;
+#endif
             float time = Mathf.Repeat(1 + (seconds + (rooms.Connected ? 0 : timeOffset)) / LightPeriod, Times.Length);
             int period = (int)time;
             int next = (period + 1) % Times.Length;
@@ -148,9 +177,17 @@ namespace Roadster
             cloudCover = Mathf.MoveTowards(cloudCover, Mathf.Lerp(.19f, .98f, storm), SampleTime * .085f);
             rainfall = Mathf.MoveTowards(rainfall, rainTarget * Ramp(cloudCover, .53f, .81f), SampleTime * .09f);
             fog = Mathf.MoveTowards(fog, Ramp(weather, 2.16f, 2.49f) * (1 - Ramp(weather, 2.83f, 3.13f)), SampleTime * .07f);
+#if UNITY_STANDALONE_WIN
+            float snowTarget = Ramp(weather, 3.08f, 3.36f) * (1 - Ramp(weather, 3.76f, 3.98f));
+            SnowIntensity = Mathf.MoveTowards(SnowIntensity, snowTarget, SampleTime * .13f);
+            cloudCover = Mathf.Max(cloudCover, .19f + .54f * SnowIntensity);
+#endif
             RoadWetness = Mathf.MoveTowards(RoadWetness, Mathf.Clamp01(rainfall * 1.6f), SampleTime * (rainfall > .05f ? .12f : .035f));
             string skyState = rainfall > .55f ? "Rain" : rainfall > .035f ? "Light rain" :
                 fog > .32f ? "Fog" : cloudCover > .42f ? "Overcast" : "Clear";
+#if UNITY_STANDALONE_WIN
+            if (SnowIntensity > .1f) skyState = "Snowfall";
+#endif
             Caption = Times[period] + " · " + skyState;
             Color sky = Color.Lerp(SkyColor[period], SkyColor[next], blend);
             float dim = Mathf.Clamp01(Mathf.Max((cloudCover - .19f) * .89f, fog * .65f));
@@ -169,6 +206,9 @@ namespace Roadster
             RenderSettings.ambientEquatorColor = sky * .65f;
             RenderSettings.ambientGroundColor = sky * .43f;
             RenderSettings.fogDensity = .00165f + fog * .00735f + rainfall * .00235f;
+#if UNITY_STANDALONE_WIN
+            RenderSettings.fogDensity += SnowIntensity * .0023f;
+#endif
             RenderSettings.fogColor = Color.Lerp(sky, new Color(.48f, .57f, .62f), Mathf.Max(fog * .52f, rainfall * .3f));
             RenderSettings.skybox.SetColor("_SkyTint", sky);
             RenderSettings.skybox.SetFloat("_Exposure", Mathf.Lerp(.26f, 1.18f, Mathf.Clamp01(sun.intensity)));

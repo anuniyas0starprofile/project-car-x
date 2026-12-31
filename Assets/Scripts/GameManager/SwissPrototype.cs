@@ -43,6 +43,13 @@ namespace Roadster
         public enum FuelService { Away, Park, Ready, Refueling, Full }
         public enum VisualQuality { Auto, Sharp, Smooth }
         public VisualQuality Graphics { get; private set; }
+#if UNITY_STANDALONE_WIN
+        PcTourGraphics pcGraphics;
+        public string GraphicsLabel => Graphics == VisualQuality.Auto ? "LOW" :
+            Graphics == VisualQuality.Sharp ? "MEDIUM" : "HIGH";
+#else
+        public string GraphicsLabel => Graphics.ToString().ToUpperInvariant();
+#endif
 
         public void Configure(Shader shader, Material sky, GameObject vehicle)
         {
@@ -54,8 +61,12 @@ namespace Roadster
         void Awake()
         {
             Application.targetFrameRate = 60;
+#if UNITY_STANDALONE_WIN
+            Graphics = (VisualQuality)Mathf.Clamp(PlayerPrefs.GetInt("Roadster.PC.Graphics", 1), 0, 2);
+#else
             Graphics = (VisualQuality)Mathf.Clamp(PlayerPrefs.GetInt("Roadster.Graphics"), 0, 2);
-#if !UNITY_WEBGL || UNITY_EDITOR
+#endif
+#if (!UNITY_WEBGL || UNITY_EDITOR) && !UNITY_STANDALONE_WIN
             ApplyVisualQuality();
 #endif
             Time.timeScale = 1;
@@ -72,6 +83,10 @@ namespace Roadster
             network = new AlpineNetwork();
             var landscape = new SwissLandscape(network, transform, surfaceShader);
             landscape.Generate();
+#if UNITY_STANDALONE_WIN
+            var bakedWorld = FindAnyObjectByType<PcBakedWorld>();
+            Light bakedSun = bakedWorld ? bakedWorld.Bind(transform) : null;
+#endif
             input = gameObject.AddComponent<DriveInput>();
             CurrentRoad = network.Roads[0].Name;
             car = RoadsterAssembler.Create(transform, bodyModel, surfaceShader, input, StartPose());
@@ -87,7 +102,11 @@ namespace Roadster
             chase.Configure(car);
             chase.Snap();
 
+#if UNITY_STANDALONE_WIN
+            var light = bakedSun ? bakedSun : new GameObject("Alpine afternoon").AddComponent<Light>();
+#else
             var light = new GameObject("Alpine afternoon").AddComponent<Light>();
+#endif
             light.type = LightType.Directional;
             light.color = new Color(1, .92f, .80f);
             light.intensity = 1.24f;
@@ -115,6 +134,13 @@ namespace Roadster
             People.Configure(this, streets, surfaceShader);
             streets.BindPedestrians(People);
             gameObject.AddComponent<TourHud>().Configure(this);
+#if UNITY_STANDALONE_WIN
+            var grass = gameObject.AddComponent<PcRoadsideGrass>();
+            landscape.ConfigureGrass(grass, camera);
+            pcGraphics = gameObject.AddComponent<PcTourGraphics>();
+            pcGraphics.Configure(camera, light, Conditions, car, landscape.LakeSurface, grass);
+            ApplyVisualQuality();
+#endif
             SetState(SessionState.Arrival);
 #if UNITY_WEBGL && !UNITY_EDITOR
             gameObject.AddComponent<WebRenderBudget>().Configure(this);
@@ -267,7 +293,11 @@ namespace Roadster
         public void CycleGraphics()
         {
             Graphics = (VisualQuality)(((int)Graphics + 1) % 3);
+#if UNITY_STANDALONE_WIN
+            PlayerPrefs.SetInt("Roadster.PC.Graphics", (int)Graphics);
+#else
             PlayerPrefs.SetInt("Roadster.Graphics", (int)Graphics);
+#endif
 #if !UNITY_WEBGL || UNITY_EDITOR
             ApplyVisualQuality();
 #endif
@@ -275,9 +305,13 @@ namespace Roadster
 
         void ApplyVisualQuality()
         {
+#if UNITY_STANDALONE_WIN
+            pcGraphics?.SetLevel((int)Graphics);
+#else
             if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is
                 UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset pipeline)
                 pipeline.renderScale = Graphics == VisualQuality.Sharp ? 1 : Graphics == VisualQuality.Smooth ? .69f : .8f;
+#endif
         }
 
         public void ExitTour()

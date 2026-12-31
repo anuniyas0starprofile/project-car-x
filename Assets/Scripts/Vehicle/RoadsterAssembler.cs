@@ -6,6 +6,10 @@ namespace Roadster
     {
         public static RoadVehicle Create(Transform parent, GameObject bodyModel, Shader shader, DriveInput input, Pose spawn)
         {
+#if UNITY_STANDALONE_WIN
+            var detailedBody = Resources.Load<GameObject>("PcVehicles/RoadsterBody");
+            if (detailedBody) bodyModel = detailedBody;
+#endif
             var root = new GameObject("Roadster prototype") { layer = 2 };
             root.transform.SetParent(parent, false);
             root.transform.SetPositionAndRotation(spawn.position, spawn.rotation);
@@ -27,6 +31,9 @@ namespace Roadster
             roof.size = new Vector3(1.23f, .42f, 1.61f);
 
             var rubber = Paint(shader, "Tire rubber", "141C23", 0, .27f);
+#if UNITY_STANDALONE_WIN
+            PcSurfaceLibrary.EnhanceTire(rubber);
+#endif
             var alloy = Paint(shader, "Machined alloy", "78858C", .58f, .53f);
             var carbon = Paint(shader, "Carbon trim", "202B32", .02f, .43f);
             var frontLamp = Paint(shader, "LED headlight", "CAEEFF", 0, .4f, new Color(.61f, 1.3f, 2f));
@@ -46,8 +53,32 @@ namespace Roadster
                 taillights.Box(new Vector3(side * .45f, .698f, -2.109f),
                     new Vector3(.82f, .059f, .041f), Quaternion.Euler(0, side * -5, 0));
             }
-            headlights.Create("Headlights", root.transform, frontLamp);
-            var rear = taillights.Create("Tail and brake lights", root.transform, tail);
+            MeshRenderer[] rear = null;
+#if UNITY_STANDALONE_WIN
+            if (detailedBody)
+            {
+                var redLenses = new System.Collections.Generic.List<MeshRenderer>(2);
+                int frontLenses = 0;
+                foreach (MeshRenderer lens in visual.GetComponentsInChildren<MeshRenderer>())
+                {
+                    if (lens.name.StartsWith("Rear LED lens"))
+                    {
+                        lens.sharedMaterial = tail;
+                        redLenses.Add(lens);
+                    }
+                    else if (lens.name.StartsWith("Front LED lens"))
+                    {
+                        lens.sharedMaterial = frontLamp;
+                        frontLenses++;
+                    }
+                }
+                if (redLenses.Count != 0) rear = redLenses.ToArray();
+                if (frontLenses == 0) headlights.Create("Headlights", root.transform, frontLamp);
+            }
+            else
+#endif
+                headlights.Create("Headlights", root.transform, frontLamp);
+            rear ??= new[] { taillights.Create("Tail and brake lights", root.transform, tail) };
 
             var wheels = new RoadVehicle.Wheel[4];
             for (int i = 0; i < wheels.Length; i++)
@@ -100,7 +131,7 @@ namespace Roadster
             var flight = root.AddComponent<FlightRig>();
             flight.Configure(input, exhaust);
             var controller = root.AddComponent<RoadVehicle>();
-            controller.Configure(input, wheels, new[] { rear }, tail, brake, flight);
+            controller.Configure(input, wheels, rear, tail, brake, flight);
             var cabin = new GameObject("Cockpit").transform;
             cabin.SetParent(root.transform, false);
             var dash = new StageGeometry();
@@ -129,19 +160,29 @@ namespace Roadster
         public static bool IsPaintable(Renderer renderer) =>
             renderer.name.StartsWith("Silver body", System.StringComparison.OrdinalIgnoreCase);
 
-        public static Material[] CoachworkMaterials(Shader shader) => new[]
+        public static Material[] CoachworkMaterials(Shader shader)
         {
-            Paint(shader, "Glacier silver", "AEBFC8", .40f, .68f),
-            Paint(shader, "Carbon composite", "17212C", .17f, .54f),
-            Paint(shader, "Machined insert", "485660", .72f, .68f),
-            Paint(shader, "Tinted glass", "183B50", .32f, .84f)
-        };
+            var finishes = new[]
+            {
+                Paint(shader, "Glacier silver", "AEBFC8", .40f, .68f),
+                Paint(shader, "Carbon composite", "17212C", .17f, .54f),
+                Paint(shader, "Machined insert", "485660", .72f, .68f),
+                Paint(shader, "Tinted glass", "183B50", .32f, .84f)
+            };
+#if UNITY_STANDALONE_WIN
+            PcSurfaceLibrary.EnhanceCoachwork(finishes);
+#endif
+            return finishes;
+        }
 
         public static void DressCoachwork(Transform visual, Material[] materials)
         {
             foreach (var part in visual.GetComponentsInChildren<Renderer>())
             {
                 string name = part.name;
+#if UNITY_STANDALONE_WIN
+                if (name.StartsWith("Rear LED lens") || name.StartsWith("Front LED lens")) continue;
+#endif
                 int finish = IsPaintable(part) ? 0 : name.StartsWith("Carbon") ? 1 : name.StartsWith("Machined") ? 2 : 3;
                 part.sharedMaterial = materials[finish];
             }
@@ -173,6 +214,13 @@ namespace Roadster
 
         static void Tube(string name, float inner, float outer, float halfWidth, Transform parent, Material mat)
         {
+#if UNITY_STANDALONE_WIN
+            if (name == "Tread")
+            {
+                PcTireVisual.Create(parent, mat, inner, outer, halfWidth);
+                return;
+            }
+#endif
             var mesh = new StageGeometry();
             AddWheelRing(mesh, Vector3.zero, inner, outer, halfWidth);
             mesh.Create(name, parent, mat);
@@ -187,9 +235,19 @@ namespace Roadster
                 Vector3 b = Quaternion.AngleAxis(360f * (i + 1) / sides, Vector3.right) * Vector3.up;
                 Vector3 left = center + Vector3.left * halfWidth;
                 Vector3 right = center + Vector3.right * halfWidth;
+#if UNITY_STANDALONE_WIN
+                float first = i / (float)sides, next = (i + 1) / (float)sides;
+                mesh.TexturedQuad(left + a * outer, left + b * outer, right + b * outer, right + a * outer,
+                    new Vector2(0, first), new Vector2(0, next), new Vector2(1, next), new Vector2(1, first));
+                mesh.TexturedQuad(right + a * outer, right + b * outer, right + b * inner, right + a * inner,
+                    new Vector2(.4f, first), new Vector2(.4f, next), new Vector2(.6f, next), new Vector2(.6f, first));
+                mesh.TexturedQuad(left + b * outer, left + a * outer, left + a * inner, left + b * inner,
+                    new Vector2(.4f, next), new Vector2(.4f, first), new Vector2(.6f, first), new Vector2(.6f, next));
+#else
                 mesh.Quad(left + a * outer, left + b * outer, right + b * outer, right + a * outer);
                 mesh.Quad(right + a * outer, right + b * outer, right + b * inner, right + a * inner);
                 mesh.Quad(left + b * outer, left + a * outer, left + a * inner, left + b * inner);
+#endif
             }
         }
     }

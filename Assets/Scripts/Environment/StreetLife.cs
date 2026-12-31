@@ -52,12 +52,27 @@ namespace Roadster
             silver.SetFloat("_Metallic", .46f);
             fleet = new[] { Resources.Load<GameObject>("Traffic/TouringSedan"),
                 Resources.Load<GameObject>("Traffic/DeliveryLorry"), Resources.Load<GameObject>("Traffic/CityBus") };
+#if UNITY_STANDALONE_WIN
+            var detailedCars = new[] { "TouringSedan", "DeliveryLorry", "CityBus" };
+            for (int i = 0; i < detailedCars.Length; i++)
+            {
+                var detail = Resources.Load<GameObject>("PcVehicles/Traffic/" + detailedCars[i]);
+                if (detail) fleet[i] = detail;
+            }
+#endif
             colors = new[]
             {
                 Paint(shader, new Color32(50, 102, 136, 255)), Paint(shader, new Color32(144, 58, 55, 255)),
                 Paint(shader, new Color32(218, 173, 76, 255)), Paint(shader, new Color32(184, 195, 171, 255)),
                 Paint(shader, new Color32(89, 119, 98, 255))
             };
+#if UNITY_STANDALONE_WIN
+            foreach (var finish in colors)
+            {
+                finish.SetFloat("_Metallic", .41f);
+                finish.SetFloat("_Smoothness", .62f);
+            }
+#endif
             for (int i = 0; i < 30; i++)
             {
                 AlpineRoute road = game.Network.Roads[i % game.Network.Roads.Length];

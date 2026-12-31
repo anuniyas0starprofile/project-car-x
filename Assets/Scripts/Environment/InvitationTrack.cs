@@ -85,7 +85,12 @@ namespace Roadster
                     markings.Box(pose.position + pose.rotation * new Vector3(tile * 1.4f, .024f, 0),
                         new Vector3(.68f, .015f, .64f), pose.rotation);
             }
-            asphalt.Create("Circuit asphalt", track, Material(shader, new Color32(48, 53, 60, 255)), true);
+            Material pavement = Material(shader, new Color32(48, 53, 60, 255));
+#if UNITY_STANDALONE_WIN
+            pavement.name = "Asphalt";
+            PcSurfaceLibrary.Enhance(pavement);
+#endif
+            asphalt.Create("Circuit asphalt", track, pavement, true);
             turf.Create("Circuit infield", track, Material(shader, new Color32(101, 114, 78, 255)), true, false);
             banks.Create("Circuit shoulders and gates", track, Material(shader, new Color32(165, 107, 75, 255)), true);
             markings.Create("Checkpoint paint", track, Material(shader, new Color32(230, 231, 221, 255)), shadows: false);

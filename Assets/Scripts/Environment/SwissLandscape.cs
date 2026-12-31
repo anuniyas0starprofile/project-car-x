@@ -14,6 +14,26 @@ namespace Roadster
         public readonly List<Pose> LampPositions = new();
         public Material LampLens { get; private set; }
         public Material RoadSurface { get; private set; }
+#if UNITY_STANDALONE_WIN
+        public Material LakeSurface { get; private set; }
+        Vector3[,] meadowGrid;
+        internal void ConfigureGrass(PcRoadsideGrass grass, Camera camera) => grass.Configure(network, MeadowHeight, camera);
+
+        float MeadowHeight(float x, float z)
+        {
+            Vector3 first = meadowGrid[0, 0];
+            float spacing = meadowGrid[1, 0].x - first.x;
+            float u = Mathf.Clamp((x - first.x) / spacing, 0, meadowGrid.GetLength(0) - 1.001f);
+            float v = Mathf.Clamp((z - first.z) / spacing, 0, meadowGrid.GetLength(1) - 1.001f);
+            int ix = Mathf.FloorToInt(u), iz = Mathf.FloorToInt(v);
+            float a = u - ix, b = v - iz;
+            float y = meadowGrid[ix, iz].y;
+            float diagonal = meadowGrid[ix + 1, iz + 1].y;
+            return a >= b
+                ? y * (1 - a) + meadowGrid[ix + 1, iz].y * (a - b) + diagonal * b
+                : y * (1 - b) + meadowGrid[ix, iz + 1].y * (b - a) + diagonal * a;
+        }
+#endif
         public Pose RaceBoardPose()
         {
             Pose roadside = network.Roads[0].GetPose(11);
@@ -30,6 +50,9 @@ namespace Roadster
             public readonly StageGeometry Shade = new();
             public readonly StageGeometry Tips = new();
             public readonly StageGeometry Distance = new();
+#if UNITY_STANDALONE_WIN
+            public readonly StageGeometry Bark = new();
+#endif
         }
 
         public SwissLandscape(AlpineNetwork network, Transform root, Shader shader)
@@ -44,6 +67,9 @@ namespace Roadster
             ColorUtility.TryParseHtmlString("#" + color, out Color tint);
             var material = new Material(shader) { name = name, color = tint };
             material.SetFloat("_Smoothness", smooth);
+#if UNITY_STANDALONE_WIN
+            PcSurfaceLibrary.Enhance(material);
+#endif
             return material;
         }
 
@@ -133,6 +159,9 @@ namespace Roadster
             const int xCells = 320, zCells = 192, tile = 32;
             const float step = 4;
             var grid = new Vector3[xCells + 1, zCells + 1];
+#if UNITY_STANDALONE_WIN
+            meadowGrid = grid;
+#endif
             for (int x = 0; x <= xCells; x++)
             for (int z = 0; z <= zCells; z++)
             {
@@ -143,6 +172,16 @@ namespace Roadster
             Material[] meadow = { Paint("Meadow shade", "557D51"), Paint("Meadow", "658655"),
                 Paint("Sunny meadow", "769663"), Paint("Sandstone dunes", "BD9160") };
             int[] collisionTriangles = TerrainIndices(tile);
+#if UNITY_STANDALONE_WIN
+            Vector3 basePoint = grid[0, 0];
+            Vector3 TerrainNormal(Vector3 p)
+            {
+                int x = Mathf.Clamp(Mathf.RoundToInt((p.x - basePoint.x) / step), 1, xCells - 1);
+                int z = Mathf.Clamp(Mathf.RoundToInt((p.z - basePoint.z) / step), 1, zCells - 1);
+                return new Vector3(grid[x - 1, z].y - grid[x + 1, z].y, 2 * step,
+                    grid[x, z - 1].y - grid[x, z + 1].y).normalized;
+            }
+#endif
             for (int tileX = 0; tileX < xCells; tileX += tile)
             for (int tileZ = 0; tileZ < zCells; tileZ += tile)
             {
@@ -150,13 +189,21 @@ namespace Roadster
                 for (int x = tileX; x < tileX + tile; x++)
                 for (int z = tileZ; z < tileZ + tile; z++)
                 {
+#if UNITY_STANDALONE_WIN
+                    int shade = 1;
+#else
                     float noise = Mathf.PerlinNoise((x - 64) * .18f + 5, z * .18f + 12);
                     int shade = noise < .43f ? 0 : noise < .58f ? 1 : 2;
+#endif
                     if (AlpineNetwork.DuneWeight(grid[x, z].x, grid[x, z].z) > .3f) shade = 3;
                     geometry[shade].Quad(grid[x, z], grid[x, z + 1], grid[x + 1, z + 1], grid[x + 1, z]);
                 }
                 for (int i = 0; i < meadow.Length; i++)
+#if UNITY_STANDALONE_WIN
+                    geometry[i].Create("Alpine terrain", root, meadow[i], shadows: false, normalAt: TerrainNormal);
+#else
                     geometry[i].Create("Alpine terrain", root, meadow[i], shadows: false);
+#endif
                 TerrainCollider(grid, tileX, tileZ, tile, collisionTriangles);
             }
         }
@@ -216,6 +263,9 @@ namespace Roadster
                 var origin = new Vector3(east * distance, -11, Mathf.Sin(angle) * distance);
                 float span = 64 + 76 * Next();
                 float altitude = 92 + 104 * Next();
+#if UNITY_STANDALONE_WIN
+                PcAlpineRidge.Create(root, origin, span, altitude, peak);
+#endif
                 var rings = new Vector3[radius.Length, sides];
                 for (int row = 0; row < radius.Length; row++)
                 for (int column = 0; column < sides; column++)
@@ -237,9 +287,15 @@ namespace Roadster
                     second.Triangle(rings[row, next], rings[row + 1, column], rings[row + 1, next]);
                 }
             }
+#if UNITY_STANDALONE_WIN
+            rock.Create("Granite ridges", root, Paint("Granite", "718790"), collision: true, shadows: false).enabled = false;
+            dark.Create("Granite scree", root, Paint("Scree", "4E6577"), collision: true, shadows: false).enabled = false;
+            snow.Create("Permanent snow", root, Paint("Snow", "E8F4FA"), collision: true, shadows: false).enabled = false;
+#else
             rock.Create("Granite ridges", root, Paint("Granite", "718790"), collision: true, shadows: false);
             dark.Create("Granite scree", root, Paint("Scree", "4E6577"), collision: true, shadows: false);
             snow.Create("Permanent snow", root, Paint("Snow", "E8F4FA"), collision: true, shadows: false);
+#endif
         }
 
         static Vector3 Edge(AlpineRoute route, int i, float lateral, float height) =>
@@ -271,8 +327,18 @@ namespace Roadster
                 float rightEdge = fuelStop?.PavementEdge(i) ?? AlpineRoute.HalfWidth;
                 float nextRightEdge = fuelStop?.PavementEdge(i + 1) ?? AlpineRoute.HalfWidth;
                 bool bayOpening = Mathf.Max(rightEdge, nextRightEdge) > AlpineRoute.HalfWidth;
-                asphalt.Quad(Edge(route, i, -4.5f, level), Edge(route, i + 1, -4.5f, level),
-                    Edge(route, i + 1, nextRightEdge, level), Edge(route, i, rightEdge, level));
+                Vector3 pavementStartLeft = Edge(route, i, -4.5f, level);
+                Vector3 pavementEndLeft = Edge(route, i + 1, -4.5f, level);
+                Vector3 pavementEndRight = Edge(route, i + 1, nextRightEdge, level);
+                Vector3 pavementStartRight = Edge(route, i, rightEdge, level);
+#if UNITY_STANDALONE_WIN
+                float first = route.Distance[i] / 15, second = route.Distance[i + 1] / 15;
+                asphalt.TexturedQuad(pavementStartLeft, pavementEndLeft, pavementEndRight, pavementStartRight,
+                    new Vector2(0, first), new Vector2(0, second),
+                    new Vector2((4.5f + nextRightEdge) / 9, second), new Vector2((4.5f + rightEdge) / 9, first));
+#else
+                asphalt.Quad(pavementStartLeft, pavementEndLeft, pavementEndRight, pavementStartRight);
+#endif
                 if (!route.OnBridge(i))
                 {
                     bool sidewalk = route.IsUrban && !network.IsJunction(
@@ -406,7 +472,20 @@ namespace Roadster
                 Vector3 second = origin + new Vector3(120 * Mathf.Cos(b), 0, 100 * Mathf.Sin(b));
                 lake.Triangle(origin, second, first);
             }
-            lake.Create("Lake Brienz", root, Paint("Glacial turquoise", "258999", .85f), shadows: false);
+            Material water = Paint("Glacial turquoise", "258999", .85f);
+#if UNITY_STANDALONE_WIN
+            Shader lakeShader = Resources.Load<Shader>("PcLake");
+            if (lakeShader)
+            {
+                LakeSurface = water;
+                water.shader = lakeShader;
+                PcSurfaceLibrary.EnhanceLake(water);
+            }
+#endif
+            MeshRenderer lakeRenderer = lake.Create("Lake Brienz", root, water, shadows: false);
+#if UNITY_STANDALONE_WIN
+            if (LakeSurface) lakeRenderer.gameObject.layer = 2;
+#endif
             var ripples = new StageGeometry();
             for (int i = 0; i < 256; i++)
             {
@@ -417,6 +496,9 @@ namespace Roadster
                 float length = .5f + 2.8f * Next();
                 ripples.Triangle(point, point + new Vector3(0, 0, .20f), point + Vector3.right * length);
             }
+#if UNITY_STANDALONE_WIN
+            if (LakeSurface) return;
+#endif
             ripples.Create("Lake ripples", root, Paint("Pale lake ripples", "72BBC0"), shadows: false);
         }
 
@@ -424,6 +506,9 @@ namespace Roadster
         {
             const float groveSize = 96;
             var groves = new Dictionary<Vector2Int, PineMeshes>();
+#if UNITY_STANDALONE_WIN
+            Material spruce = PcPineVisual.Foliage(false);
+#endif
             for (int i = 0; i < 1950; i++)
             {
                 float x = Mathf.Lerp(-273, AlpineNetwork.MaxX + 18, Next());
@@ -444,6 +529,13 @@ namespace Roadster
                 }
                 grove.Trunks.Box(point + Vector3.up * treeHeight * .24f, new Vector3(.28f, treeHeight * .49f, .28f),
                     Quaternion.identity);
+#if UNITY_STANDALONE_WIN
+                if (spruce)
+                {
+                    PcPineVisual.Add(grove.Bark, grove.Shade, grove.Distance, point, treeHeight);
+                    continue;
+                }
+#endif
                 grove.Shade.Cone(point + Vector3.up * treeHeight * .23f, treeHeight * .22f, treeHeight * .57f, 7);
                 grove.Tips.Cone(point + Vector3.up * treeHeight * .44f, treeHeight * .166f, treeHeight * .44f, 7);
                 grove.Shade.Cone(point + Vector3.up * treeHeight * .62f, treeHeight * .123f, treeHeight * .40f, 7);
@@ -457,6 +549,20 @@ namespace Roadster
                 var groveRoot = new GameObject($"Pine grove {entry.Key.x}, {entry.Key.y}");
                 groveRoot.transform.SetParent(root, false);
                 PineMeshes grove = entry.Value;
+#if UNITY_STANDALONE_WIN
+                if (spruce)
+                {
+                    grove.Trunks.Create("Pine trunks", groveRoot.transform, bark, collision: true, shadows: false).enabled = false;
+                    var barkRenderer = grove.Bark.Create("Tapered spruce bark", groveRoot.transform, bark);
+                    var branches = grove.Shade.Create("Detailed spruce boughs", groveRoot.transform, spruce);
+                    var crown = grove.Distance.Create("Crossed spruce crown", groveRoot.transform, PcPineVisual.Foliage(true), shadows: false);
+                    var spruceLod = groveRoot.AddComponent<LODGroup>();
+                    spruceLod.SetLODs(new[] { new LOD(.38f, new Renderer[] { barkRenderer, branches }),
+                        new LOD(.028f, new Renderer[] { crown }) });
+                    spruceLod.RecalculateBounds();
+                    continue;
+                }
+#endif
                 Renderer[] detail =
                 {
                     grove.Trunks.Create("Pine trunks", groveRoot.transform, bark, collision: true, shadows: false),

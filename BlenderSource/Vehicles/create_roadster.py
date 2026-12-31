@@ -1,9 +1,11 @@
 """Run in Blender background mode to regenerate the Roadster body and trim."""
 from pathlib import Path
+import os
 import bpy
 from mathutils import Vector
 
 root = Path(__file__).resolve().parents[2]
+detail = os.environ.get("ROADSTER_PC_BODY") == "1"
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.object.delete(use_global=False)
 
@@ -29,6 +31,14 @@ def surface(name, stations, profile):
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(vertices, [], faces)
     mesh.update()
+    if detail:
+        uv = mesh.uv_layers.new(name="Body surface")
+        for face in mesh.polygons:
+            columns = [mesh.loops[k].vertex_index % sides for k in face.loop_indices]
+            seam = 0 in columns and sides - 1 in columns
+            for k in face.loop_indices:
+                row, col = divmod(mesh.loops[k].vertex_index, sides)
+                uv.data[k].uv = ((sides if seam and col == 0 else col) / sides, row / (len(stations) - 1))
     model = bpy.data.objects.new(name, mesh)
     bpy.context.collection.objects.link(model)
     bpy.context.view_layer.objects.active = model
@@ -39,15 +49,25 @@ def surface(name, stations, profile):
     bpy.ops.object.mode_set(mode="OBJECT")
     for polygon in mesh.polygons:
         polygon.use_smooth = len(polygon.vertices) == 4
+    if detail:
+        # Support the closed fascia and increase the body and glass curvature
+        # without scaling the wheelbase or the car's attachment coordinates.
+        bevel = model.modifiers.new("Fascia support edges", "BEVEL")
+        bevel.width = .015
+        bevel.segments = 2
+        bevel.limit_method = "ANGLE"
+        bevel.angle_limit = .7
+        curve = model.modifiers.new("Continuous body curvature", "SUBSURF")
+        curve.levels = curve.render_levels = 2
     model.select_set(False)
     return model
 
 def strip(name, points, width, finish):
     curve = bpy.data.curves.new(name, 'CURVE')
     curve.dimensions = '3D'
-    curve.resolution_u = 7
+    curve.resolution_u = 12 if detail else 7
     curve.bevel_depth = width
-    curve.bevel_resolution = 2
+    curve.bevel_resolution = 3 if detail else 2
     path = curve.splines.new('BEZIER')
     path.bezier_points.add(len(points) - 1)
     for point, location in zip(path.bezier_points, points):
@@ -122,8 +142,9 @@ for side in (-1, 1):
         (.74, -.12, .930), (.72, .34, .950), (.63, .77, .942), (.46, 1.13, .896)]), .012, carbon)
     strip("Carbon rocker", mirror([(.92, -.93, .297), (.952, -.51, .257),
         (.933, .20, .255), (.97, .83, .308)]), .028, carbon)
-    strip("Carbon rear intake", mirror([(.90, 1.62, .406), (.82, 1.92, .397),
-        (.63, 2.106, .472), (.37, 2.123, .471)]), .028, carbon)
+    if not detail:
+        strip("Carbon rear intake", mirror([(.90, 1.62, .406), (.82, 1.92, .397),
+            (.63, 2.106, .472), (.37, 2.123, .471)]), .028, carbon)
     strip("Carbon mirror stalk", mirror([(.71, -.62, .971), (.80, -.65, 1.00),
         (.92, -.62, 1.02)]), .023, carbon)
     panel("Machined mirror housing", mirror([(.87, -.73, 1.048), (.99, -.74, 1.047),
@@ -133,6 +154,24 @@ for side in (-1, 1):
 for channel in (-.56, -.28, 0, .28, .56):
     panel("Carbon diffuser strake", [(channel, 1.78, .277), (channel, 2.15, .30),
         (channel, 2.135, .39), (channel, 1.80, .365)], carbon)
+if detail:
+    lens_red = material("Red LED lens", (.55, .01, .025), .17, .25)
+    lens_white = material("Headlight optics", (.72, .87, .94), .30, .18)
+    panel("Carbon rear valance", [(-.66, 2.095, .402), (.66, 2.095, .402),
+        (.53, 2.153, .301), (-.53, 2.153, .301)], carbon)
+    for side in (-1, 1):
+        def mirrored(points):
+            return [(side * x, y, z) for x, y, z in points]
+        strip("Carbon rear light surround", mirrored([(.032, 2.103, .696),
+            (.33, 2.108, .702), (.62, 2.082, .698), (.79, 2.003, .679)]), .025, carbon)
+        strip("Rear LED lens", mirrored([(.034, 2.116, .702),
+            (.33, 2.12, .707), (.62, 2.095, .704), (.787, 2.02, .685)]), .014, lens_red)
+        strip("Front LED lens", mirrored([(.38, -2.137, .559),
+            (.60, -2.123, .592), (.77, -2.057, .627), (.88, -1.95, .667)]), .015, lens_white)
+        strip("Carbon rear quarter crease", mirrored([(.90, 1.72, .488), (.78, 1.97, .447),
+            (.55, 2.06, .435), (.27, 2.093, .441)]), .016, carbon)
+    strip("Machined rear emblem", [(-.052, 2.114, .726), (0, 2.121, .747),
+        (.052, 2.114, .726)], .008, ceramic)
 bpy.context.scene.unit_settings.system = "METRIC"
 for screen in bpy.data.screens:
     for area in screen.areas:
@@ -140,8 +179,12 @@ for screen in bpy.data.screens:
             region = area.spaces.active.region_3d
             region.view_distance = 7
             region.view_location = Vector((0, 0, .6))
-bpy.ops.wm.save_as_mainfile(filepath=str(root / "BlenderSource/Vehicles/Roadster.blend"))
-bpy.ops.export_scene.fbx(filepath=str(root / "Assets/Art/Vehicles/RoadsterBody.fbx"),
+body_file = root / ("Assets/Resources/PcVehicles/RoadsterBody.fbx" if detail else "Assets/Art/Vehicles/RoadsterBody.fbx")
+body_file.parent.mkdir(parents=True, exist_ok=True)
+if detail:
+    bpy.context.preferences.filepaths.save_version = 0
+bpy.ops.wm.save_as_mainfile(filepath=str(root / ("BlenderSource/Vehicles/RoadsterPC.blend" if detail else "BlenderSource/Vehicles/Roadster.blend")))
+bpy.ops.export_scene.fbx(filepath=str(body_file),
                          axis_forward="-Z", axis_up="Y", add_leaf_bones=False,
                          object_types={"MESH"})
 

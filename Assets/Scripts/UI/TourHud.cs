@@ -445,13 +445,16 @@ namespace Roadster
         void DrivingSettings(float x, float y)
         {
             Label("GRAPHICS QUALITY", x + 26, y + 86, 230, 38, small);
-            if (Action(game.Graphics.ToString().ToUpperInvariant(), new Rect(x + 269, y + 86, 133, 38), false))
+            if (Action(game.GraphicsLabel, new Rect(x + 269, y + 86, 133, 38), false))
                 game.CycleGraphics();
             Label("CAMERA VIEW", x + 26, y + 153, 229, 38, small);
             if (Action(game.CameraView, new Rect(x + 269, y + 153, 133, 38), false)) game.ChangeCamera();
             Label("WASD  DRIVE    H  HANDBRAKE    R  RECOVER", x + 26, y + 223, 376, 28, small);
             Label("SPACE  JUMP    F  FLIGHT    Q/E  ALTITUDE", x + 26, y + 254, 376, 28, small);
             Label("Touch: steer right, GO and BRAKE left.", x + 26, y + 315, 376, 27, paragraph);
+#if UNITY_STANDALONE_WIN
+            Label("F3   Toggle FPS and frame time", x + 26, y + 349, 376, 27, paragraph);
+#endif
         }
 
         float Volume(string name, float current, float x, float y)
