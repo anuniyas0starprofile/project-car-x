@@ -1,6 +1,6 @@
 # Roadster World Tour PC graphics edition
 
-This Windows edition uses Unity 6.6 and URP 17.6. Open the project in Unity 6000.6.11f1 with Windows Standalone support, switch the active platform to Windows, then select **Roadster → Build Windows Edition**. The baked scene is included. The build creates `Builds/CityWindows/RoadsterWorldTour.exe`.
+This Windows edition uses Unity 6.6 and URP 17.6. Open the project in Unity 6000.6.11f1 with Windows Standalone support, switch the active platform to Windows, then select **Roadster → Build Windows Edition**. The baked scene is included. The build creates `Builds/StreetLifeWindows/RoadsterWorldTour.exe`.
 
 Use **Pause → Settings → Driving → Graphics Quality** to cycle Low, Medium, and High. Press **F3** to toggle the FPS and frame-time display. **T** advances the time of day and **Y** advances the weather when playing offline. Normal weather transitions take place gradually.
 
@@ -38,6 +38,15 @@ Use **Pause → Settings → Driving → Graphics Quality** to cycle Low, Medium
 
 - Zürich, Interlaken, and Lucerne retain their building footprints. The Windows version adds framed glazing, shop entrances and canopies, stone surrounds, and exterior metalwork. The existing baked façades receive brick, limestone, plaster, and roof finishes.
 - City sidewalks add granite curb edging and storm drains. Existing bridge decks add fascia, steel stringers, pier caps, and expansion joints. These are rendering meshes. The original road, sidewalk, bridge, and building colliders still define gameplay.
+
+## Pedestrians and cycling
+
+- Nearby walkers retain the sharper textured character meshes for longer. Their stride phases vary, their heads can glance toward people or passing cars, and foot corrections help plant their soles on the existing paving. The original pedestrian paths, signals, and yielding rules still control movement.
+- Cyclists interpolate their visual poses between traffic route samples. The bicycle banks and steers in turns, the pedals freewheel while coasting, and the rider’s hands and feet follow the grips and pedals. The new round frame tubes, wheels, hubs, and helmet are visual geometry.
+
+## Web edition compatibility
+
+The hosted Web edition uses the Mobile URP asset and a separate frame-rate budget. This branch’s Windows rendering and animation paths are selected at compile time. A Web port can reuse the buildings, trees, car and bicycle models, textures, lightweight water ripples, and simplified animation. Keep Web lightmaps, reflection resolution, grass density, and active animation detail within separate desktop and mobile browser budgets. The Windows version’s High settings, near-lake refraction, and full scene bake need separate Web performance testing before they can be part of a web release.
 - Windows builds use Direct3D 11. The Unity editor reports that Intel UHD does not support conservative rasterization for its hardware lightmap chart rasterizer. The Windows player’s runtime renderer uses the supported Direct3D 11 paths.
 
 ## Benchmark method
@@ -55,3 +64,5 @@ With the detailed mountains, trees, and cars enabled on High, the same 1080p tes
 The lakeside surface update measured 67.6 FPS median at Brienz Lakeside and 72.6 FPS median on Bahnhofstrasse at 1080p High. Their 95th-percentile frame times were 17.1 ms and 16.8 ms. The Windows player verified 467 grass clusters, the detailed asphalt and ripple textures, and the existing baked data.
 
 The city and bridge update measured 71.5 FPS median at Brienz Lakeside and 75.3 FPS median on Bahnhofstrasse at 1080p High. Their 95th-percentile frame times were 16.8 ms and 16.4 ms. The Windows player verified the façade, curb, drainage, and bridge renderers carried no additional colliders. The separate PC benchmark also passed the Ridge Circuit and weather checks.
+
+The street-life update measured 67.9 FPS median at Brienz Lakeside and 73.8 FPS median on Bahnhofstrasse at 1080p High. Their 95th-percentile frame times were 16.4 ms and 15.4 ms. The benchmark counted 538 pedestrian foot corrections and 709 cyclist pose updates. The screenshot stages an existing cyclist on Bahnhofstrasse and uses the live street population and an in-game camera.

@@ -10,6 +10,13 @@ namespace Roadster
         readonly Transform[] pedals = new Transform[2];
         readonly Limb[] arms = new Limb[2], legs = new Limb[2];
         readonly Vector3 handle = new(.27f, .99f, .47f);
+#if UNITY_STANDALONE_WIN
+        readonly Transform steer;
+        readonly Vector3 steerOrigin;
+        float cadence, previousDistance, previousSpeed, nextRigUpdate;
+        bool setDistance;
+        public int PoseUpdates { get; private set; }
+#endif
 
         readonly struct Limb
         {
@@ -49,12 +56,23 @@ namespace Roadster
 
         public CyclistVisual(Transform root, GameObject riderModel, Material paint, Material steel, Material rubber)
         {
+#if UNITY_STANDALONE_WIN
+            root = Child("Banking bicycle and rider", root, Vector3.zero);
+#endif
             this.root = root;
             front = Wheel(root, .58f, steel, rubber);
             rear = Wheel(root, -.58f, steel, rubber);
             var frame = new StageGeometry();
             var trim = new StageGeometry();
             Vector3 bottom = new(0, .42f, 0), seat = new(0, .94f, -.19f), head = new(0, .87f, .43f);
+#if UNITY_STANDALONE_WIN
+            var controls = new StageGeometry();
+            steerOrigin = head;
+            steer = Child("Steering fork and bars", root, head);
+            front.SetParent(steer, true);
+#else
+            StageGeometry controls = trim;
+#endif
             Beam(frame, bottom, seat, .045f);
             Beam(frame, seat, head, .04f);
             Beam(frame, head, bottom, .058f);
@@ -63,10 +81,26 @@ namespace Roadster
                 Vector3 back = new(side * .042f, WheelRadius, -.58f);
                 Beam(frame, back, seat, .028f);
                 Beam(frame, back, bottom, .028f);
-                Beam(trim, new Vector3(side * .035f, WheelRadius, .58f), head, .027f);
+#if UNITY_STANDALONE_WIN
+                Beam(controls, new Vector3(side * .035f, WheelRadius, .58f) - head, Vector3.zero, .027f);
+#else
+                Beam(controls, new Vector3(side * .035f, WheelRadius, .58f), head, .027f);
+#endif
             }
-            Beam(trim, head, new Vector3(0, handle.y, handle.z), .034f);
-            Beam(trim, new(-handle.x, handle.y, handle.z), handle, .038f);
+#if UNITY_STANDALONE_WIN
+            Beam(controls, Vector3.zero, new Vector3(0, handle.y, handle.z) - head, .034f);
+            Beam(controls, new Vector3(-handle.x, handle.y, handle.z) - head, handle - head, .038f);
+            controls.Create("Round fork, stem and handlebars", steer, steel, shadows: false);
+            var drivetrain = new StageGeometry();
+            Beam(drivetrain, new Vector3(.075f, bottom.y + .057f, .006f),
+                new Vector3(.075f, WheelRadius + .032f, -.58f), .014f);
+            Beam(drivetrain, new Vector3(.075f, bottom.y - .057f, .006f),
+                new Vector3(.075f, WheelRadius - .032f, -.58f), .014f);
+            drivetrain.Create("Bicycle chain", root, rubber, shadows: false);
+#else
+            Beam(controls, head, new Vector3(0, handle.y, handle.z), .034f);
+            Beam(controls, new(-handle.x, handle.y, handle.z), handle, .038f);
+#endif
             trim.Box(seat, new Vector3(.15f, .075f, .23f), Quaternion.identity);
             frame.Create("Bicycle frame", root, paint, shadows: false);
             trim.Create("Fork, saddle and handlebar", root, rubber, shadows: false);
@@ -88,15 +122,37 @@ namespace Roadster
             rider.GetComponent<Animator>().enabled = false;
             foreach (LODGroup lod in rider.GetComponentsInChildren<LODGroup>())
                 lod.enabled = false;
+#if UNITY_STANDALONE_WIN
+            var levels = new[] { new System.Collections.Generic.List<Renderer>(),
+                new System.Collections.Generic.List<Renderer>(), new System.Collections.Generic.List<Renderer>() };
+#endif
             foreach (var renderer in rider.GetComponentsInChildren<SkinnedMeshRenderer>())
             {
+#if UNITY_STANDALONE_WIN
+                levels[renderer.name.Contains("_LOD2") ? 2 : renderer.name.Contains("_LOD1") ? 1 : 0].Add(renderer);
+                renderer.enabled = true;
+#else
                 renderer.enabled = renderer.name.Contains("_LOD1");
                 if (!renderer.enabled) continue;
+#endif
                 Bounds bounds = renderer.localBounds;
                 bounds.Expand(.7f);
                 renderer.localBounds = bounds;
+#if UNITY_STANDALONE_WIN
+                renderer.updateWhenOffscreen = false;
+#else
                 renderer.updateWhenOffscreen = true;
+#endif
             }
+#if UNITY_STANDALONE_WIN
+            var detail = rider.GetComponent<LODGroup>();
+            if (!detail) detail = rider.AddComponent<LODGroup>();
+            detail.SetLODs(new[] { new LOD(.095f, levels[0].ToArray()), new LOD(.042f, levels[1].ToArray()),
+                new LOD(.016f, levels[2].ToArray()) });
+            detail.localReferencePoint = Vector3.up * 1.15f;
+            detail.size = 1.65f;
+            detail.enabled = true;
+#endif
             var bones = rider.GetComponentsInChildren<Transform>();
             Transform Find(string name) => System.Array.Find(bones,
                 bone => bone.name.EndsWith(name, System.StringComparison.OrdinalIgnoreCase));
@@ -110,6 +166,10 @@ namespace Roadster
                 legs[i] = new Limb(Find(side + "UpLeg"), Find(side + "Leg"), Find(side + "Foot"));
             }
             spine.rotation = Quaternion.AngleAxis(28, root.right) * spine.rotation;
+#if UNITY_STANDALONE_WIN
+            Transform skull = Find("Head");
+            if (skull) AddHelmet(skull, root, paint);
+#endif
         }
 
         public void Animate(float distance)
@@ -117,11 +177,66 @@ namespace Roadster
             Quaternion rolling = Quaternion.Euler(distance / WheelRadius * Mathf.Rad2Deg, 0, 0);
             front.localRotation = rear.localRotation = rolling;
             crank.localRotation = Quaternion.Euler(distance * 2.3f * Mathf.Rad2Deg, 0, 0);
+            SolveLimbs();
+        }
+
+#if UNITY_STANDALONE_WIN
+        public void AnimateStreet(float distance, float speed, float turnSpeed, float viewDistanceSquared)
+        {
+            float dt = Mathf.Max(.0001f, Time.deltaTime);
+            float acceleration = (speed - previousSpeed) / dt;
+            float bank = Mathf.Clamp(-Mathf.Atan(speed * turnSpeed * Mathf.Deg2Rad / 9.81f) * Mathf.Rad2Deg, -17, 17);
+            float steerAngle = Mathf.Clamp(turnSpeed * (speed < 2 ? .37f : .15f), -27, 27);
+            root.localRotation = Quaternion.Slerp(root.localRotation, Quaternion.Euler(
+                Mathf.Clamp(-acceleration * .20f, -3, 3), 0, bank), Mathf.Min(1, dt * 7));
+            steer.localRotation = Quaternion.Slerp(steer.localRotation, Quaternion.Euler(0, steerAngle, 0), Mathf.Min(1, dt * 11));
+            Quaternion rolling = Quaternion.Euler(distance / WheelRadius * Mathf.Rad2Deg, 0, 0);
+            front.localRotation = rear.localRotation = rolling;
+            if (setDistance && speed > .52f && acceleration > -.8f)
+                cadence = Mathf.Repeat(cadence + Mathf.Clamp(distance - previousDistance, 0, .7f) * 1.63f * Mathf.Rad2Deg, 360);
+            crank.localRotation = Quaternion.Euler(cadence, 0, 0);
+            previousDistance = distance;
+            previousSpeed = speed;
+            setDistance = true;
+            if (Time.time < nextRigUpdate) return;
+            nextRigUpdate = Time.time + (viewDistanceSquared < 32 * 32 ? 0 : viewDistanceSquared < 58 * 58 ? .040f : .12f);
+            SolveLimbs();
+            PoseUpdates++;
+        }
+
+        static void AddHelmet(Transform skull, Transform bike, Material paint)
+        {
+            var shell = new StageGeometry();
+            const int slices = 16, layers = 6;
+            Vector3 Vertex(float angle, float height) => new(Mathf.Cos(angle) * (.115f * Mathf.Cos(height)),
+                Mathf.Sin(height) * .102f, Mathf.Sin(angle) * (.149f * Mathf.Cos(height)));
+            for (int ring = 0; ring < layers; ring++)
+            for (int edge = 0; edge < slices; edge++)
+            {
+                float a = edge * (2 * Mathf.PI / slices), b = (edge + 1) * (2 * Mathf.PI / slices);
+                float h0 = ring * (1.54f / layers), h1 = (ring + 1) * (1.54f / layers);
+                shell.Quad(Vertex(a, h0), Vertex(a, h1), Vertex(b, h1), Vertex(b, h0));
+            }
+            var helmet = new GameObject("Cycling helmet").transform;
+            helmet.SetPositionAndRotation(skull.position + bike.up * .103f - bike.forward * .012f, bike.rotation);
+            helmet.SetParent(skull, true);
+            shell.Create("Rounded helmet shell", helmet, paint, shadows: false);
+        }
+#endif
+
+        void SolveLimbs()
+        {
             for (int i = 0; i < 2; i++)
             {
                 float side = i == 0 ? -1 : 1;
                 pedals[i].rotation = root.rotation;
-                arms[i].Aim(root.TransformPoint(new Vector3(side * handle.x, handle.y, handle.z)),
+                Vector3 grip = new(side * handle.x, handle.y, handle.z);
+#if UNITY_STANDALONE_WIN
+                grip = steer.TransformPoint(grip - steerOrigin);
+#else
+                grip = root.TransformPoint(grip);
+#endif
+                arms[i].Aim(grip,
                     root.TransformDirection(new Vector3(side * .25f, -.8f, -.45f)));
                 legs[i].Aim(pedals[i].position + root.up * .05f, root.forward);
             }
@@ -132,7 +247,11 @@ namespace Roadster
             Transform result = Child("Rolling wheel", root, new Vector3(0, WheelRadius, z));
             var tire = new StageGeometry();
             var metal = new StageGeometry();
+#if UNITY_STANDALONE_WIN
+            const int segments = 40;
+#else
             const int segments = 24;
+#endif
             for (int i = 0; i < segments; i++)
             {
                 float a = i * 360f / segments, b = (i + 1) * 360f / segments;
@@ -141,6 +260,9 @@ namespace Roadster
                 CutRing(metal, first, last, .299f, .284f, .016f);
                 if (i % 2 == 0) Beam(metal, Vector3.zero, first * .29f, .008f);
             }
+#if UNITY_STANDALONE_WIN
+            Beam(metal, Vector3.left * .045f, Vector3.right * .045f, .096f);
+#endif
             tire.Create("Rounded bicycle tire", result, rubber, shadows: false);
             metal.Create("Rim and spokes", result, steel, shadows: false);
             return result;
@@ -149,10 +271,19 @@ namespace Roadster
         static void CutRing(StageGeometry mesh, Vector3 a, Vector3 b, float outer, float inner, float halfWidth)
         {
             Vector3 x = Vector3.right * halfWidth;
-            mesh.Quad(a * outer + x, b * outer + x, b * outer - x, a * outer - x);
-            mesh.Quad(a * inner + x, b * inner + x, b * outer + x, a * outer + x);
-            mesh.Quad(b * inner - x, a * inner - x, a * outer - x, b * outer - x);
-            mesh.Quad(a * inner - x, b * inner - x, b * inner + x, a * inner + x);
+            Face(a * outer + x, b * outer + x, b * outer - x, a * outer - x);
+            Face(a * inner + x, b * inner + x, b * outer + x, a * outer + x);
+            Face(b * inner - x, a * inner - x, a * outer - x, b * outer - x);
+            Face(a * inner - x, b * inner - x, b * inner + x, a * inner + x);
+
+            void Face(Vector3 first, Vector3 second, Vector3 third, Vector3 fourth)
+            {
+#if UNITY_STANDALONE_WIN
+                mesh.Quad(fourth, third, second, first);
+#else
+                mesh.Quad(first, second, third, fourth);
+#endif
+            }
         }
 
         static Transform Child(string name, Transform parent, Vector3 at)
@@ -163,8 +294,21 @@ namespace Roadster
             return child;
         }
 
-        static void Beam(StageGeometry mesh, Vector3 from, Vector3 to, float width) =>
-            mesh.Box((from + to) * .5f, new Vector3(width, width, Vector3.Distance(from, to)),
-                Quaternion.LookRotation(to - from));
+        static void Beam(StageGeometry mesh, Vector3 from, Vector3 to, float width)
+        {
+            Quaternion angle = Quaternion.LookRotation(to - from);
+#if UNITY_STANDALONE_WIN
+            int sides = width < .018f ? 4 : 8;
+            for (int i = 0; i < sides; i++)
+            {
+                float a = i * (2 * Mathf.PI / sides), b = (i + 1) * (2 * Mathf.PI / sides);
+                Vector3 first = angle * new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0) * (width * .5f);
+                Vector3 second = angle * new Vector3(Mathf.Cos(b), Mathf.Sin(b), 0) * (width * .5f);
+                mesh.Quad(from + first, from + second, to + second, to + first);
+            }
+#else
+            mesh.Box((from + to) * .5f, new Vector3(width, width, Vector3.Distance(from, to)), angle);
+#endif
+        }
     }
 }

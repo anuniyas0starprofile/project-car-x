@@ -58,6 +58,8 @@ namespace Roadster
             Application.targetFrameRate = -1;
             Application.runInBackground = true;
             game.Conditions.SetBenchmarkDaylight();
+            var density = game.People.Population;
+            if (density == PedestrianLife.Density.Off) game.People.SetBenchmarkDensity(PedestrianLife.Density.Standard);
             File.WriteAllText(output, $"{SystemInfo.processorType} | {SystemInfo.graphicsDeviceName} | " +
                 $"{SystemInfo.systemMemorySize} MB | {Screen.width}x{Screen.height} | Brienz and Ridge smoke passed\n");
             CheckBake();
@@ -77,10 +79,21 @@ namespace Roadster
                 SelectHigh(game);
                 yield return Capture(game);
             }
+            CheckStreetMotion(game);
+            if (density == PedestrianLife.Density.Off) game.People.SetBenchmarkDensity(density);
             while (game.Graphics != savedQuality) game.CycleGraphics();
             yield return CheckWeather(game);
             reportWritten = true;
             Application.Quit();
+        }
+
+        void CheckStreetMotion(SwissPrototype game)
+        {
+            int steps = game.People.GroundedAnimationFrames;
+            int rides = game.GetComponent<StreetLife>().BicycleAnimationSamples;
+            if (steps == 0 || rides == 0)
+                throw new InvalidOperationException("Pedestrian foot placement or cyclist pose animation did not run.");
+            File.AppendAllText(output, $"{steps} planted-foot pose corrections and {rides} cyclist pose updates.\n");
         }
 
         void CheckScenery(SwissPrototype game)
@@ -153,19 +166,28 @@ namespace Roadster
         IEnumerator Capture(SwissPrototype game)
         {
             game.StartRoute(4);
-            Pose pose = game.Network.Roads[12].PoseAtDistance(62);
+            AlpineRoute road = game.Network.Roads[12];
+            Pose pose = road.PoseAtDistance(62);
             Transform car = game.Car.transform;
             game.Car.Recover(pose.position + pose.rotation * Vector3.right * 2.12f + Vector3.up * .19f, pose.rotation);
             yield return new WaitForSecondsRealtime(1.8f);
+            game.GetComponent<StreetLife>().StageCityCyclist(road, 68.7f);
             car.GetComponent<Rigidbody>().linearVelocity = pose.rotation * Vector3.forward * 10;
             yield return new WaitForSecondsRealtime(.4f);
             var camera = Camera.main;
             var chase = camera.GetComponent<ChaseRig>();
             chase.enabled = false;
-            Vector3 target = car.position + car.forward * 6.6f + Vector3.up * 1.8f;
-            Vector3 position = car.TransformPoint(-.8f, 3.7f, -8.9f);
-            camera.transform.SetPositionAndRotation(position,
-                Quaternion.LookRotation(target - position));
+            Vector3 forward = pose.rotation * Vector3.forward;
+            Vector3 side = pose.rotation * Vector3.right;
+            Vector3 target = car.position + forward * 3.6f + Vector3.up * 1.3f;
+            Vector3 sidewalk = car.position + side * 5.75f - forward * 4.6f + Vector3.up * 2.5f;
+            Vector3 alongView = sidewalk - target;
+            const int captureLayers = 1 | (1 << TrafficContact.Layer);
+            if (Physics.SphereCast(target, .19f, alongView.normalized, out var obstacle,
+                alongView.magnitude, captureLayers, QueryTriggerInteraction.Ignore))
+                sidewalk = target + alongView.normalized * Mathf.Max(1, obstacle.distance - .31f) + Vector3.up * .5f;
+            camera.transform.SetPositionAndRotation(sidewalk, Quaternion.LookRotation(target - sidewalk));
+            camera.fieldOfView = 61;
             yield return null;
             ScreenCapture.CaptureScreenshot(screenshot);
             float expires = Time.unscaledTime + 5;

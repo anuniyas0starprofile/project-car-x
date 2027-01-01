@@ -20,6 +20,10 @@ namespace Roadster
             public float turnRemaining;
             public CyclistVisual cyclist;
             public float rolled;
+#if UNITY_STANDALONE_WIN
+            public Pose previousRidePose;
+            public float previousRoll, previousSpeed, lastRideSample, rideInterval, turnSpeed;
+#endif
         }
 
         readonly List<Traffic> traffic = new();
@@ -163,14 +167,57 @@ namespace Roadster
                 if (!agent.initialized || !agent.body.gameObject.activeSelf) continue;
                 if (agent.cyclist != null)
                 {
+#if !UNITY_STANDALONE_WIN
                     agent.body.SetPositionAndRotation(agent.position, agent.heading);
                     agent.cyclist.Animate(agent.rolled);
+#endif
                     continue;
                 }
                 agent.contact.Move(new Pose(agent.position, agent.heading), player, agent.needsPlacement);
                 agent.needsPlacement = false;
             }
         }
+
+#if UNITY_STANDALONE_WIN
+        void LateUpdate()
+        {
+            if (game.State != SwissPrototype.SessionState.Driving || game.InRace) return;
+            Vector3 eye = game.Car.transform.position;
+            foreach (Traffic agent in traffic)
+            {
+                if (agent.cyclist == null || !agent.initialized || !agent.body.gameObject.activeSelf) continue;
+                float mix = Mathf.Clamp01((Time.time - agent.lastRideSample) / agent.rideInterval);
+                Vector3 position = Vector3.Lerp(agent.previousRidePose.position, agent.position, mix);
+                Quaternion heading = Quaternion.Slerp(agent.previousRidePose.rotation, agent.heading, mix);
+                agent.body.SetPositionAndRotation(position, heading);
+                agent.cyclist.AnimateStreet(Mathf.Lerp(agent.previousRoll, agent.rolled, mix),
+                    Mathf.Lerp(agent.previousSpeed, agent.speed, mix), agent.turnSpeed, (position - eye).sqrMagnitude);
+            }
+        }
+
+        internal int BicycleAnimationSamples
+        {
+            get
+            {
+                int total = 0;
+                foreach (Traffic agent in traffic) total += agent.cyclist?.PoseUpdates ?? 0;
+                return total;
+            }
+        }
+
+        internal void StageCityCyclist(AlpineRoute road, float distance)
+        {
+            Traffic rider = traffic.Find(agent => agent.cyclist != null && agent.road == road) ??
+                traffic.Find(agent => agent.cyclist != null);
+            if (rider == null) return;
+            rider.road = road;
+            rider.distance = distance;
+            rider.direction = 1;
+            rider.speed = 2.7f;
+            rider.turnRemaining = 0;
+            rider.initialized = false;
+        }
+#endif
 
         public void BindPedestrians(PedestrianLife people) => pedestrians = people;
 
@@ -202,6 +249,19 @@ namespace Roadster
             Vector3 relative = Quaternion.Inverse(facing) * (player - position);
             bool yielding = Mathf.Abs(relative.x) < (cyclist ? 1.8f : 3.1f) && Mathf.Abs(relative.y) < 3 &&
                 relative.z > -1 && relative.z < (cyclist ? 6 : 11);
+#if UNITY_STANDALONE_WIN
+            if (cyclist)
+            {
+                agent.rideInterval = Mathf.Max(.04f, step);
+                agent.previousRidePose = agent.initialized ? new Pose(agent.position, agent.heading) : new Pose(position, facing);
+                agent.previousRoll = agent.rolled;
+                agent.previousSpeed = agent.speed;
+                float rate = Vector3.SignedAngle(agent.previousRidePose.rotation * Vector3.forward,
+                    facing * Vector3.forward, Vector3.up) / agent.rideInterval;
+                agent.turnSpeed = Mathf.Lerp(agent.turnSpeed, Mathf.Clamp(rate, -95, 95), .58f);
+                agent.lastRideSample = Time.time;
+            }
+#endif
             agent.position = position;
             agent.heading = facing;
             agent.initialized = true;

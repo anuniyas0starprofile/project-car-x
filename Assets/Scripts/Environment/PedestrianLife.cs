@@ -31,6 +31,9 @@ namespace Roadster
             public float Pace, Speed, Ground, Until, StepTime;
             public bool Crossing, Blocked, Startled;
             public Transform[] UpperArms, Forearms, Hands, Feet;
+#if UNITY_STANDALONE_WIN
+            public PcPedestrianPose Visual;
+#endif
         }
 
         readonly List<Person> people = new();
@@ -48,6 +51,23 @@ namespace Roadster
         float nextThink, nextPopulation;
         int serial, audioChannel;
         public Density Population { get; private set; }
+#if UNITY_STANDALONE_WIN
+        internal int GroundedAnimationFrames
+        {
+            get
+            {
+                int frames = 0;
+                foreach (Person person in people) frames += person.Visual?.GroundedFrames ?? 0;
+                return frames;
+            }
+        }
+
+        internal void SetBenchmarkDensity(Density density)
+        {
+            Population = density;
+            nextPopulation = 0;
+        }
+#endif
 
         public void Configure(SwissPrototype prototype, StreetLife streetTraffic, Shader shader)
         {
@@ -210,6 +230,9 @@ namespace Roadster
                     Hands = new[] { Find("LeftHand"), Find("RightHand") },
                     Feet = new[] { Find("LeftFoot"), Find("RightFoot") }
                 });
+#if UNITY_STANDALONE_WIN
+                person.Visual = new PcPedestrianPose(body.transform, bones, variant);
+#endif
             }
             if (person == null)
                 foreach (Person candidate in people)
@@ -238,6 +261,14 @@ namespace Roadster
         {
             foreach (Person person in people)
             {
+#if UNITY_STANDALONE_WIN
+                if (person.Area != null && (person.Body.position - driver.position).sqrMagnitude <= 24 * 24)
+                {
+                    Vector3 look = person.Startled ? driver.position - person.Body.position : person.Look;
+                    person.Visual?.Apply(person.Speed, person.Activity == Activity.Walk && !person.Blocked &&
+                        person.Speed > .22f, look, Time.time);
+                }
+#endif
                 if (person.Area == null || person.Activity != Activity.Walk || person.Speed < .22f ||
                     (person.Body.position - driver.position).sqrMagnitude > 55 * 55 ||
                     !person.Feet[0] || !person.Feet[1]) continue;
@@ -275,8 +306,13 @@ namespace Roadster
             }
             var lod = body.GetComponent<LODGroup>();
             if (!lod) lod = body.AddComponent<LODGroup>();
+#if UNITY_STANDALONE_WIN
+            lod.SetLODs(new[] { new LOD(.095f, groups[0].ToArray()), new LOD(.044f, groups[1].ToArray()),
+                new LOD(.017f, groups[2].ToArray()) });
+#else
             lod.SetLODs(new[] { new LOD(.13f, groups[0].ToArray()), new LOD(.054f, groups[1].ToArray()),
                 new LOD(.017f, groups[2].ToArray()) });
+#endif
             lod.localReferencePoint = Vector3.up * .85f;
             lod.size = 1.85f;
         }
@@ -426,10 +462,19 @@ namespace Roadster
             };
             if (person.State != state)
             {
+#if UNITY_STANDALONE_WIN
+                float phase = state == WalkState ? (person.Variant * .193f + person.Node * .017f) % 1 : 0;
+                person.Animator.CrossFade(state, .20f, 0, phase);
+#else
                 person.Animator.CrossFadeInFixedTime(state, .23f);
+#endif
                 person.State = state;
             }
             person.Animator.SetFloat(MoveSpeed, person.Speed, .17f, Time.deltaTime);
+#if UNITY_STANDALONE_WIN
+            person.Animator.speed = state == WalkState && person.Speed > .25f
+                ? Mathf.Clamp(.81f + person.Speed * .18f, .86f, 1.19f) : 1;
+#endif
             if (walking && person.Speed > .42f && time > person.StepTime)
             {
                 person.StepTime = time + Mathf.Lerp(.61f, .32f, Mathf.InverseLerp(.7f, 2.2f, person.Speed));

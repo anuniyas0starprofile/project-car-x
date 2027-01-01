@@ -15,7 +15,7 @@ namespace RoadsterEditor
             if (!File.Exists(WindowsWorldBake.ScenePath))
                 throw new InvalidOperationException("Bake the Windows scenery from the Roadster menu before building.");
             string output = Environment.GetEnvironmentVariable("ROADSTER_PC_OUTPUT") ??
-                "Builds/CityWindows/RoadsterWorldTour.exe";
+                "Builds/StreetLifeWindows/RoadsterWorldTour.exe";
             output = Path.GetFullPath(output);
             Directory.CreateDirectory(Path.GetDirectoryName(output));
             BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
