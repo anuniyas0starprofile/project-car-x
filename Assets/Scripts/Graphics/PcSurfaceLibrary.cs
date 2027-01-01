@@ -13,6 +13,7 @@ namespace Roadster
 
         public static void Enhance(Material material)
         {
+            if (PcUrbanMaterials.Apply(material)) return;
             string name = material.name;
             if (name == "Asphalt")
             {

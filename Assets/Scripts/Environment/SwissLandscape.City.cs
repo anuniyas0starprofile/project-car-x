@@ -4,14 +4,25 @@ namespace Roadster
 {
     public sealed partial class SwissLandscape
     {
+#if UNITY_STANDALONE_WIN
+        PcCityDetails cityDetail;
+#endif
         void BuildStreetSegment(AlpineRoute route, int index, Pose pose, StageGeometry sidewalk,
-            StageGeometry white, StageGeometry center)
+            StageGeometry white, StageGeometry center
+#if UNITY_STANDALONE_WIN
+            , PcRoadStructures details
+#endif
+            )
         {
             Vector3 midpoint = (route.Center[index] + route.Center[index + 1]) * .5f;
             if (!network.IsJunction(midpoint, 7.3f))
             {
                 AddCityCurb(route, index, -7, -4.5f, sidewalk);
                 AddCityCurb(route, index, 4.5f, 7, sidewalk);
+#if UNITY_STANDALONE_WIN
+                details.Curb(route, index, -4.5f, CurbHeight(route, index, -5.75f), CurbHeight(route, index + 1, -5.75f));
+                details.Curb(route, index, 4.5f, CurbHeight(route, index, 5.75f), CurbHeight(route, index + 1, 5.75f));
+#endif
             }
             if (network.IsJunction(pose.position, 10.1f) && !network.IsJunction(pose.position, 8.1f))
             {
@@ -41,6 +52,9 @@ namespace Roadster
 
         void BuildCity()
         {
+#if UNITY_STANDALONE_WIN
+            cityDetail = new PcCityDetails(shutters: true);
+#endif
             const float west = AlpineNetwork.CityWest, east = AlpineNetwork.CityEast;
             const float north = AlpineNetwork.CityNorth, south = AlpineNetwork.CitySouth;
             const float middleX = (west + east) * .5f, middleZ = (north + south) * .5f;
@@ -119,10 +133,16 @@ namespace Roadster
             lights.Create("Street lamp glass", district, LampLens, shadows: false);
             trees.Create("Park trees", district, Paint("Park foliage", "42694D"));
             posts.Create("Park tree trunks", district, Paint("Park bark", "665247"), true);
+#if UNITY_STANDALONE_WIN
+            cityDetail.Create(district, shader);
+#endif
         }
 
         void BuildMetro()
         {
+#if UNITY_STANDALONE_WIN
+            cityDetail = new PcCityDetails();
+#endif
             var district = new GameObject("Zürich Quarter").transform;
             district.SetParent(root, false);
             var cream = new StageGeometry();
@@ -167,10 +187,16 @@ namespace Roadster
             paving.Create("Metro sidewalks and plazas", district, Paint("Metro paving", "A69F99"), true, false);
             ledges.Create("Metro stone details", district, Paint("Metro trim", "747C83"), true);
             lamps.Create("Metro lamp glass", district, LampLens, shadows: false);
+#if UNITY_STANDALONE_WIN
+            cityDetail.Create(district, shader);
+#endif
         }
 
         void BuildOldTown()
         {
+#if UNITY_STANDALONE_WIN
+            cityDetail = new PcCityDetails(shutters: true);
+#endif
             var district = new GameObject("Lucerne Old Town").transform;
             district.SetParent(root, false);
             var plaster = new StageGeometry();
@@ -207,6 +233,10 @@ namespace Roadster
             glass.Create("Old town windows", district, Paint("Lucerne glass", "41606C", .5f), shadows: false);
             paving.Create("Old town cobbles", district, Paint("Lucerne cobbles", "9C9184"), true, false);
             masonry.Create("Lucerne watchtower", district, Paint("Lucerne masonry", "B6A28A"), true);
+#if UNITY_STANDALONE_WIN
+            cityDetail.Create(district, shader);
+            cityDetail = null;
+#endif
         }
 
         static void BlockSlab(StageGeometry mesh, float x, float z, float width, float depth, float height)
@@ -224,10 +254,13 @@ namespace Roadster
             LampPositions.Add(new Pose(point + Vector3.up * 4.52f, Quaternion.Euler(90, 0, 0)));
         }
 
-        static void CityBuilding(float x, float z, float width, float depth, int stories,
+        void CityBuilding(float x, float z, float width, float depth, int stories,
             StageGeometry walls, StageGeometry roof, StageGeometry glass)
         {
             Vector3 center = AlpineNetwork.CityPoint(x, z);
+#if UNITY_STANDALONE_WIN
+            cityDetail.AddBuilding(center, width, depth, stories);
+#endif
             float height = stories * 2.85f;
             walls.Box(center + Vector3.up * (height * .5f - .3f), new Vector3(width, height + .7f, depth), Quaternion.identity);
             glass.Box(center + new Vector3(0, 1.32f, depth * .5f), new Vector3(width * .67f, 2.3f, .13f), Quaternion.identity);

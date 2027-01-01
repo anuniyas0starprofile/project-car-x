@@ -1,6 +1,6 @@
 # Roadster World Tour PC graphics edition
 
-This Windows edition uses Unity 6.6 and URP 17.6. Open the project in Unity 6000.6.11f1 with Windows Standalone support, switch the active platform to Windows, then select **Roadster → Build Windows Edition**. The baked scene is included. The build creates `Builds/LakesideWindows/RoadsterWorldTour.exe`.
+This Windows edition uses Unity 6.6 and URP 17.6. Open the project in Unity 6000.6.11f1 with Windows Standalone support, switch the active platform to Windows, then select **Roadster → Build Windows Edition**. The baked scene is included. The build creates `Builds/CityWindows/RoadsterWorldTour.exe`.
 
 Use **Pause → Settings → Driving → Graphics Quality** to cycle Low, Medium, and High. Press **F3** to toggle the FPS and frame-time display. **T** advances the time of day and **Y** advances the weather when playing offline. Normal weather transitions take place gradually.
 
@@ -33,6 +33,11 @@ Use **Pause → Settings → Driving → Graphics Quality** to cycle Low, Medium
 - Baked meadow meshes use a more varied grass and soil texture. Instanced grass blades and taller shoreline clumps follow the original terrain triangles. The camera uses simpler clumps farther away, and placement clears asphalt and fuel turnouts.
 - Road wetness continues to drive the original surface properties. The PC asphalt layers in crushed-stone normal maps, softer tire wear, sealed cracks, wet patches, and weathered paint without changing road or lane meshes.
 - Lake Brienz uses crossing animated ripple patterns, its own reflection probe, depth-based water colour, and narrow shoreline highlights. On High, the camera uses a half-resolution opaque texture for refraction near the lake.
+
+## Building, bridge, and street detail
+
+- Zürich, Interlaken, and Lucerne retain their building footprints. The Windows version adds framed glazing, shop entrances and canopies, stone surrounds, and exterior metalwork. The existing baked façades receive brick, limestone, plaster, and roof finishes.
+- City sidewalks add granite curb edging and storm drains. Existing bridge decks add fascia, steel stringers, pier caps, and expansion joints. These are rendering meshes. The original road, sidewalk, bridge, and building colliders still define gameplay.
 - Windows builds use Direct3D 11. The Unity editor reports that Intel UHD does not support conservative rasterization for its hardware lightmap chart rasterizer. The Windows player’s runtime renderer uses the supported Direct3D 11 paths.
 
 ## Benchmark method
@@ -41,10 +46,12 @@ The benchmark starts the original free-drive scene, checks the four WheelCollide
 
 Run the Windows executable with `-roadster-benchmark "C:/path/to/fps.txt"` to repeat the benchmark. Use `-screen-fullscreen 0 -screen-width 1280 -screen-height 720` to select the 720p windowed workload. The benchmark uncaps the frame rate for measurement. Ordinary play targets 60 FPS.
 
-Use `-roadster-high-only` to measure High at the current resolution. Add `-roadster-screenshot "C:/path/to/Brienz.png"` to capture an in-game High frame after measuring. The player also checks that lightmapped scenery and interpolated probe data are loaded.
+Use `-roadster-high-only` to measure High at the current resolution. Add `-roadster-screenshot "C:/path/to/Zurich.png"` to capture an in-game High frame after measuring. The player also checks that lightmapped scenery and interpolated probe data are loaded.
 
 At 1920×1080 on the i3-1215U and Intel UHD Graphics, the baked High build measured 82.4 FPS median at Brienz Lakeside and 82.6 FPS median on Bahnhofstrasse. Their 95th-percentile frame times were 13.4 ms and 13.5 ms, respectively. The player loaded all three lightmaps, 93 lightmapped renderers, and 638 light probes with camera occlusion enabled.
 
 With the detailed mountains, trees, and cars enabled on High, the same 1080p tests measured 75.6 FPS median at Brienz Lakeside and 78.1 FPS median on Bahnhofstrasse. The 95th-percentile frame times were 14.5 ms and 14.2 ms, respectively. The player verified the detailed models, four WheelColliders, and the baked lighting and visibility setup.
 
 The lakeside surface update measured 67.6 FPS median at Brienz Lakeside and 72.6 FPS median on Bahnhofstrasse at 1080p High. Their 95th-percentile frame times were 17.1 ms and 16.8 ms. The Windows player verified 467 grass clusters, the detailed asphalt and ripple textures, and the existing baked data.
+
+The city and bridge update measured 71.5 FPS median at Brienz Lakeside and 75.3 FPS median on Bahnhofstrasse at 1080p High. Their 95th-percentile frame times were 16.8 ms and 16.4 ms. The Windows player verified the façade, curb, drainage, and bridge renderers carried no additional colliders. The separate PC benchmark also passed the Ridge Circuit and weather checks.

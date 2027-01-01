@@ -63,6 +63,7 @@ namespace Roadster
             CheckBake();
             CheckScenery(game);
             CheckSurfaces(game);
+            CheckUrbanDetails();
             var savedQuality = game.Graphics;
             if (highOnly) SelectHigh(game);
             for (int i = 0; i < (highOnly ? 1 : 3); i++)
@@ -113,6 +114,18 @@ namespace Roadster
             File.AppendAllText(output, $"Meadow textures, {meadow.ClusterCount} grass clusters, asphalt detail and lake ripple normals loaded.\n");
         }
 
+        void CheckUrbanDetails()
+        {
+            foreach (string name in new[] { "Framed shop entrances", "Recessed masonry windows",
+                "Granite curb stone edging", "Storm drain plates", "Bridge steel stringers", "Bridge deck fascia and pier caps" })
+            {
+                var detail = GameObject.Find(name);
+                if (!detail || !detail.GetComponent<MeshRenderer>() || detail.GetComponent<Collider>())
+                    throw new InvalidOperationException($"Expected render-only mesh is missing: {name}.");
+            }
+            File.AppendAllText(output, "City façade, curb, drainage and bridge meshes loaded without additional colliders.\n");
+        }
+
         void CheckBake()
         {
             var baked = FindAnyObjectByType<PcBakedWorld>();
@@ -139,8 +152,8 @@ namespace Roadster
 
         IEnumerator Capture(SwissPrototype game)
         {
-            game.StartRoute(0);
-            Pose pose = game.Network.StartRoad(0).PoseAtDistance(22);
+            game.StartRoute(4);
+            Pose pose = game.Network.Roads[12].PoseAtDistance(62);
             Transform car = game.Car.transform;
             game.Car.Recover(pose.position + pose.rotation * Vector3.right * 2.12f + Vector3.up * .19f, pose.rotation);
             yield return new WaitForSecondsRealtime(1.8f);
@@ -149,11 +162,10 @@ namespace Roadster
             var camera = Camera.main;
             var chase = camera.GetComponent<ChaseRig>();
             chase.enabled = false;
-            Vector3 target = car.position + car.forward * 3.7f + Vector3.up * .65f;
-            Vector3 towardLake = Vector3.ProjectOnPlane(-car.position, Vector3.up).normalized;
-            Vector3 position = camera.transform.position + Vector3.up * 1.55f + towardLake * 1.05f;
+            Vector3 target = car.position + car.forward * 6.6f + Vector3.up * 1.8f;
+            Vector3 position = car.TransformPoint(-.8f, 3.7f, -8.9f);
             camera.transform.SetPositionAndRotation(position,
-                Quaternion.LookRotation((target - position).normalized + towardLake * .20f));
+                Quaternion.LookRotation(target - position));
             yield return null;
             ScreenCapture.CaptureScreenshot(screenshot);
             float expires = Time.unscaledTime + 5;

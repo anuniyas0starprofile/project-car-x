@@ -36,11 +36,16 @@ namespace Roadster
 
 #if UNITY_STANDALONE_WIN
             // The texture changes only the albedo sampled by the existing lightmapped terrain.
-            var meadowFinishes = new HashSet<Material>();
+            var surfaceFinishes = new HashSet<Material>();
             foreach (var renderer in GetComponentsInChildren<MeshRenderer>())
-                if ((renderer.name == "Alpine terrain" || renderer.name == "Höhematte green") &&
-                    meadowFinishes.Add(renderer.sharedMaterial))
-                    PcSurfaceLibrary.Enhance(renderer.sharedMaterial);
+            {
+                Material finish = renderer.sharedMaterial;
+                if (!surfaceFinishes.Add(finish)) continue;
+                if (renderer.name == "Alpine terrain" || renderer.name == "Höhematte green")
+                    PcSurfaceLibrary.Enhance(finish);
+                else
+                    PcUrbanMaterials.Apply(finish);
+            }
 #endif
             foreach (var renderer in originals)
             {

@@ -318,6 +318,9 @@ namespace Roadster
             var posts = new StageGeometry();
             var tunnel = new StageGeometry();
             var tunnelLight = new StageGeometry();
+#if UNITY_STANDALONE_WIN
+            var streetDetails = new PcRoadStructures();
+#endif
             FlightFuelStop fuelStop = network.FuelStopFor(route);
             for (int i = 0; i < route.SegmentCount; i++)
             {
@@ -351,7 +354,11 @@ namespace Roadster
                 }
                 if (route.IsUrban)
                 {
-                    BuildStreetSegment(route, i, pose, shoulder, white, center);
+                    BuildStreetSegment(route, i, pose, shoulder, white, center
+#if UNITY_STANDALONE_WIN
+                        , streetDetails
+#endif
+                    );
                     continue;
                 }
                 if (!junction)
@@ -383,6 +390,9 @@ namespace Roadster
                     }
                     if (bridge)
                     {
+#if UNITY_STANDALONE_WIN
+                        streetDetails.Bridge(route, i);
+#endif
                         Ribbon(route, posts, i, -5.0f, 5.0f, -.42f);
                         if (i % 4 == 0)
                             posts.Box(Edge(route, i, 0, -5), new Vector3(2.6f, 9.9f, 1.3f), pose.rotation);
@@ -422,6 +432,9 @@ namespace Roadster
             center.Create("Lane markings", root, Paint("Painted amber", "F4C66E"), shadows: false);
             rails.Create("Steel guardrails", root, Paint("Galvanized steel", "819DA2", .32f));
             posts.Create("Bridge structure and posts", root, Paint("Bridge concrete", "677B80"));
+#if UNITY_STANDALONE_WIN
+            streetDetails.Create(root, route.IsUrban, shader);
+#endif
             if (!route.IsLoop) return;
             tunnel.Create("Tunnel shell", root, Paint("Slate tunnel lining", "536067"), true);
             Material lamps = Paint("Warm tunnel lights", "FFC389");

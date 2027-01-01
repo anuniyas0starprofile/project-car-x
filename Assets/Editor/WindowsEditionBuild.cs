@@ -15,7 +15,7 @@ namespace RoadsterEditor
             if (!File.Exists(WindowsWorldBake.ScenePath))
                 throw new InvalidOperationException("Bake the Windows scenery from the Roadster menu before building.");
             string output = Environment.GetEnvironmentVariable("ROADSTER_PC_OUTPUT") ??
-                "Builds/LakesideWindows/RoadsterWorldTour.exe";
+                "Builds/CityWindows/RoadsterWorldTour.exe";
             output = Path.GetFullPath(output);
             Directory.CreateDirectory(Path.GetDirectoryName(output));
             BuildReport report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
@@ -130,6 +130,14 @@ namespace RoadsterEditor
                 if (!grass) throw new InvalidOperationException("The alpine grass shader did not import.");
                 var tufts = new Material(grass) { enableInstancing = true };
                 AssetDatabase.CreateAsset(tufts, meadowPath);
+            }
+            const string glazingPath = "Assets/Resources/PcCityGlazing.mat";
+            if (!AssetDatabase.LoadAssetAtPath<Material>(glazingPath))
+            {
+                var glazing = new Material(lit);
+                glazing.SetFloat("_SmoothnessTextureChannel", 1);
+                glazing.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+                AssetDatabase.CreateAsset(glazing, glazingPath);
             }
             AssetDatabase.SaveAssets();
         }
